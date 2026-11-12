@@ -47,3 +47,4 @@ export function registerProductIpc(): void {
     archiveProduct(productId);
   });
 }
+

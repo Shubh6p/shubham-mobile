@@ -17,3 +17,4 @@ export function registerStockIpc(): void {
     deleteStockItem(stockItemId);
   });
 }
+

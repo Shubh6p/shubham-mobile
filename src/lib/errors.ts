@@ -16,3 +16,4 @@ export function getErrorMessage(err: unknown): string {
 
   return stripped || 'An unexpected error occurred.';
 }
+

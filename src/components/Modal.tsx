@@ -67,3 +67,4 @@ export function Modal({ open, title, onClose, maxWidthClass = 'max-w-lg', childr
     </div>
   );
 }
+

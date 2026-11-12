@@ -93,3 +93,4 @@ export function AddBrandModal({ open, categoryId, categoryName, onClose, onCreat
     </Modal>
   );
 }
+

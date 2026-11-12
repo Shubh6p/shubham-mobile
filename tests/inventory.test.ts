@@ -228,3 +228,4 @@ describe('Phase 2: Inventory Repositories & Stock Rules', () => {
     expect(listProductsByCategory(chargers.id)).toHaveLength(2);
   });
 });
+

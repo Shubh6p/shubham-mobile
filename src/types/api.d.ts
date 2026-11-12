@@ -125,6 +125,22 @@ export interface ShopApi {
   };
   settings: {
     getAll: () => Promise<Record<string, string>>;
+    save: (input: {
+      shop_name: string;
+      shop_address: string;
+      shop_phone: string;
+      shop_state: string;
+      gstin: string;
+      invoice_prefix: string;
+      default_tax_percent: number;
+      default_payment_mode: 'cash' | 'upi' | 'card' | 'mixed';
+      low_stock_default: number;
+      terms_text: string;
+      bill_footer_note: string;
+    }) => Promise<Record<string, string>>;
+    getLogoDataUrl: () => Promise<string | null>;
+    uploadLogo: () => Promise<string | null>;
+    removeLogo: () => Promise<null>;
   };
 }
 

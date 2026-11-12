@@ -136,3 +136,4 @@ export function EditStockItemModal({ open, item, isPhone, onClose, onUpdated }: 
     </Modal>
   );
 }
+

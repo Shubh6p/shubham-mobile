@@ -117,3 +117,4 @@ export function AddCategoryModal({ open, onClose, onCreated }: AddCategoryModalP
     </Modal>
   );
 }
+

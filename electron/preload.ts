@@ -30,7 +30,11 @@ const api = {
     delete: (stockItemId: number) => ipcRenderer.invoke('stock:delete', stockItemId)
   },
   settings: {
-    getAll: () => ipcRenderer.invoke('settings:getAll')
+    getAll: () => ipcRenderer.invoke('settings:getAll'),
+    save: (input: unknown) => ipcRenderer.invoke('settings:save', input),
+    getLogoDataUrl: () => ipcRenderer.invoke('settings:getLogoDataUrl'),
+    uploadLogo: () => ipcRenderer.invoke('settings:uploadLogo'),
+    removeLogo: () => ipcRenderer.invoke('settings:removeLogo')
   }
 };
 

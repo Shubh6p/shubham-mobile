@@ -197,3 +197,4 @@ export function EditProductModal({ open, product, onClose, onUpdated }: EditProd
     </Modal>
   );
 }
+

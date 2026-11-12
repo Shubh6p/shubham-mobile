@@ -24,3 +24,4 @@ export function StockBadge({ count, lowStockLimit }: StockBadgeProps) {
     </span>
   );
 }
+

@@ -122,3 +122,41 @@ export const updateStockItemInputSchema = z
       });
     }
   });
+
+export const settingsUpdateSchema = z.object({
+  shop_name: trimmedNameSchema,
+  shop_address: z.string().trim().min(1, 'Shop address is required').max(300, 'Address max 300 characters'),
+  shop_phone: z
+    .string()
+    .trim()
+    .regex(/^[6-9]\d{9}$/, 'Phone must be 10 digits starting with 6-9'),
+  shop_state: z.string().trim().min(1, 'Shop state is required').max(100),
+  gstin: z
+    .string()
+    .trim()
+    .transform((v) => v.toUpperCase())
+    .refine(
+      (v) => /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v),
+      'GSTIN must be 15 valid characters (e.g. 10BDSPP7152G1ZF)'
+    ),
+  invoice_prefix: z
+    .string()
+    .trim()
+    .min(1, 'Invoice prefix is required')
+    .max(15, 'Max 15 characters')
+    .regex(/^[A-Za-z0-9-]+$/, 'Only letters, numbers, and hyphens allowed'),
+  default_tax_percent: z
+    .union([z.string(), z.number()])
+    .transform((v) => Number(v))
+    .refine((v) => (ALLOWED_TAX_RATES as readonly number[]).includes(v), 'Tax % must be 0, 5, 12, 18, or 28')
+    .transform((v) => String(v)),
+  default_payment_mode: z.enum(['cash', 'upi', 'card', 'mixed']),
+  low_stock_default: z
+    .union([z.string(), z.number()])
+    .transform((v) => Number(v))
+    .refine((v) => Number.isInteger(v) && v >= 0 && v <= 999, 'Low stock limit must be 0 to 999')
+    .transform((v) => String(v)),
+  terms_text: z.string().trim().max(500).default(''),
+  bill_footer_note: z.string().trim().max(250).default('')
+});
+

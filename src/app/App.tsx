@@ -28,7 +28,7 @@ export default function App() {
       {route === 'inventory' && <InventoryPage />}
       {route === 'billing' && <BillingPage />}
       {route === 'sales' && <SalesPage />}
-      {route === 'settings' && <SettingsPage />}
+      {route === 'settings' && <SettingsPage onShopNameUpdated={(name) => setShopName(name)} />}
     </Layout>
   );
 }

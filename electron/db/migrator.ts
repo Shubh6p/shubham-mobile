@@ -95,8 +95,20 @@ function seedInitialData(db: Database.Database): void {
     const insertSetting = db.prepare(`
       INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)
     `);
+    insertSetting.run('shop_name', 'SHUBHAM MOBILE');
+    insertSetting.run('shop_address', 'Bus Stand, Basopatti\nMadhubani, PIN Code 847225, India');
+    insertSetting.run('shop_phone', '9934072665');
+    insertSetting.run('shop_state', 'Bihar');
+    insertSetting.run('gstin', '10BDSPP7152G1ZF');
     insertSetting.run('invoice_prefix', 'INV');
     insertSetting.run('default_tax_percent', '18');
+    insertSetting.run('default_payment_mode', 'cash');
+    insertSetting.run(
+      'terms_text',
+      'Goods Once Sold Will Not Be Taken Back.\nProducts under warranty will be covered from authorised service centre.'
+    );
+    insertSetting.run('bill_footer_note', 'Thank you for shopping with SHUBHAM MOBILE!');
+    insertSetting.run('logo_path', '');
     insertSetting.run('low_stock_default', '2');
   });
 
