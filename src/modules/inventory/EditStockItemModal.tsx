@@ -54,6 +54,13 @@ export function EditStockItemModal({ open, item, isPhone, onClose, onUpdated }: 
       return;
     }
 
+    const previousSnapshot = {
+      id: item.id,
+      imei1: item.imei1 ?? undefined,
+      imei2: item.imei2 ?? undefined,
+      serialNo: item.serial_no ?? undefined
+    };
+
     try {
       setSaving(true);
       await window.api.stock.update({
@@ -62,9 +69,17 @@ export function EditStockItemModal({ open, item, isPhone, onClose, onUpdated }: 
         imei2: isPhone && imei2.trim().length > 0 ? imei2.trim() : undefined,
         serialNo: !isPhone ? serialNo.trim() : undefined
       });
-      showToast('Unit identifier updated', 'success');
       onUpdated();
       onClose();
+      showToast('Unit identifier updated', 'success', {
+        durationMs: 5000,
+        actionLabel: 'Undo',
+        onAction: async () => {
+          await window.api.stock.update(previousSnapshot);
+          onUpdated();
+          showToast('Unit identifier reverted', 'info');
+        }
+      });
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {

@@ -66,6 +66,16 @@ export function EditProductModal({ open, product, onClose, onUpdated }: EditProd
 
   const onSubmit = async (values: FormValues) => {
     setServerError(null);
+    const previousSnapshot = {
+      id: product.id,
+      name: product.name,
+      colour: product.colour ?? undefined,
+      ram: isPhoneStyle ? product.ram ?? undefined : undefined,
+      storage: isPhoneStyle ? product.storage ?? undefined : undefined,
+      pricePaise: product.price,
+      taxPercent: product.tax_percent,
+      lowStockLimit: product.low_stock_limit
+    };
     try {
       await window.api.products.update({
         id: product.id,
@@ -77,9 +87,17 @@ export function EditProductModal({ open, product, onClose, onUpdated }: EditProd
         taxPercent: values.taxPercent,
         lowStockLimit: values.lowStockLimit
       });
-      showToast('Product updated for future bills', 'success');
       onUpdated();
       onClose();
+      showToast('Product updated for future bills', 'success', {
+        durationMs: 5000,
+        actionLabel: 'Undo',
+        onAction: async () => {
+          await window.api.products.update(previousSnapshot);
+          onUpdated();
+          showToast('Product changes reverted', 'info');
+        }
+      });
     } catch (err) {
       setServerError(getErrorMessage(err));
     }

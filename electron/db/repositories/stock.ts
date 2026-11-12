@@ -127,14 +127,14 @@ export function deleteStockItem(stockItemId: number): void {
       SELECT i.invoice_no
       FROM invoice_items ii
       JOIN invoices i ON i.id = ii.invoice_id
-      WHERE ii.stock_item_id = ? AND i.status = 'issued'
+      WHERE ii.stock_item_id = ? AND i.status = 'active'
       LIMIT 1
       `
     )
     .get(stockItemId) as { invoice_no: string } | undefined;
 
   if (activeInvoice) {
-    throw new Error(`Cannot delete unit linked to issued invoice ${activeInvoice.invoice_no}.`);
+    throw new Error(`Cannot delete unit linked to active invoice ${activeInvoice.invoice_no}.`);
   }
 
   const tx = db.transaction(() => {
@@ -143,4 +143,38 @@ export function deleteStockItem(stockItemId: number): void {
     db.prepare('DELETE FROM stock_items WHERE id = ?').run(stockItemId);
   });
   tx();
+}
+
+export function restoreStockItem(input: {
+  productId: number;
+  imei1?: string | null;
+  imei2?: string | null;
+  serialNo?: string | null;
+}): StockItemRecord {
+  const db = getDb();
+  const product = db
+    .prepare('SELECT id FROM products WHERE id = ? AND is_active = 1')
+    .get(input.productId) as { id: number } | undefined;
+
+  if (!product) {
+    throw new Error('Parent product not found.');
+  }
+
+  if (input.imei1) assertUniqueIdentifier(input.imei1, 'IMEI');
+  if (input.imei2) assertUniqueIdentifier(input.imei2, 'IMEI');
+  if (input.serialNo) assertUniqueIdentifier(input.serialNo, 'S/N');
+
+  const now = new Date().toISOString();
+  const info = db
+    .prepare(
+      `
+      INSERT INTO stock_items (product_id, imei1, imei2, serial_no, status, sold_invoice_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, 'in_stock', NULL, ?, ?)
+      `
+    )
+    .run(input.productId, input.imei1 ?? null, input.imei2 ?? null, input.serialNo ?? null, now, now);
+
+  return db
+    .prepare('SELECT *, NULL AS sold_invoice_no FROM stock_items WHERE id = ?')
+    .get(Number(info.lastInsertRowid)) as StockItemRecord;
 }

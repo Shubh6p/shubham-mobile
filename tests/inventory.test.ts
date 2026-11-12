@@ -10,11 +10,18 @@ import {
   archiveProduct,
   getProductById,
   listProductsByCategory,
+  restoreProduct,
   saveProductWithStock,
   searchInventory,
   updateProduct
 } from '../electron/db/repositories/products';
-import { deleteStockItem, listStockItemsByProduct, updateStockItem } from '../electron/db/repositories/stock';
+import {
+  deleteStockItem,
+  listStockItemsByProduct,
+  restoreStockItem,
+  updateStockItem
+} from '../electron/db/repositories/stock';
+import { listCustomersWithStats } from '../electron/db/repositories/customers';
 import { cancelInvoice, issueInvoice } from '../electron/services/billing';
 
 // Valid 15-digit Luhn IMEIs for tests
@@ -267,6 +274,96 @@ describe('Phase 2: Inventory Repositories & Stock Rules', () => {
     deleteStockItem(unit.id);
     expect(listStockItemsByProduct(created.product.id)).toHaveLength(0);
     expect(getProductById(created.product.id)?.stock_count).toBe(0);
+
+    // Undo delete: restore stock item & archive/restore product
+    const restoredUnit = restoreStockItem({
+      productId: created.product.id,
+      imei1: unit.imei1,
+      imei2: unit.imei2,
+      serialNo: unit.serial_no
+    });
+    expect(restoredUnit.imei1).toBe(IMEI_A);
+    expect(getProductById(created.product.id)?.stock_count).toBe(1);
+
+    deleteStockItem(restoredUnit.id);
+    archiveProduct(created.product.id);
+    expect(getProductById(created.product.id)).toBeUndefined();
+    const restoredProd = restoreProduct(created.product.id);
+    expect(restoredProd.id).toBe(created.product.id);
+  });
+
+  it('lists customers with purchase stats, orders top buyers first, and filters by name/phone/address/city/state', () => {
+    const mobileCat = listActiveCategories().find((c) => c.name === 'Mobile Phones')!;
+    const realme = listBrandsByCategory(mobileCat.id).find((b) => b.name === 'Realme')!;
+
+    const p1 = saveProductWithStock({
+      categoryId: mobileCat.id,
+      brandId: realme.id,
+      name: 'Realme 13 Pro',
+      colour: 'Gold',
+      pricePaise: 2500000,
+      taxPercent: 18,
+      trackMode: 'unit',
+      imei1: IMEI_A
+    });
+    const p2 = saveProductWithStock({
+      categoryId: mobileCat.id,
+      brandId: realme.id,
+      name: 'Realme 13 Pro',
+      colour: 'Gold',
+      pricePaise: 2500000,
+      taxPercent: 18,
+      trackMode: 'unit',
+      imei1: IMEI_B
+    });
+    const units = listStockItemsByProduct(p1.product.id);
+
+    issueInvoice({
+      customer: {
+        name: 'Amit Sharma',
+        phone: '9876543210',
+        village: 'Basopatti Bazar',
+        district: 'Madhubani',
+        state: 'Bihar',
+        pincode: '847225'
+      },
+      paymentMode: 'cash',
+      lines: [{ productId: p1.product.id, stockItemId: units[0].id, unitPricePaise: 2500000, taxPercent: 18, quantity: 1 }]
+    });
+
+    const chargers = listActiveCategories().find((c) => c.type === 'accessory')!;
+    const ch = saveProductWithStock({
+      categoryId: chargers.id,
+      name: 'Type-C Cable',
+      pricePaise: 50000,
+      taxPercent: 18,
+      trackMode: 'quantity',
+      quantity: 5
+    });
+
+    issueInvoice({
+      customer: {
+        name: 'Priya Verma',
+        phone: '9123456789',
+        village: 'Kankarbagh',
+        district: 'Patna',
+        state: 'Bihar',
+        pincode: '800020'
+      },
+      paymentMode: 'upi',
+      lines: [{ productId: ch.product.id, unitPricePaise: 50000, taxPercent: 18, quantity: 1 }]
+    });
+
+    const all = listCustomersWithStats();
+    expect(all).toHaveLength(2);
+    expect(all[0].name).toBe('Amit Sharma');
+    expect(all[0].invoice_count).toBe(1);
+    expect(all[0].total_spent).toBeGreaterThan(all[1].total_spent);
+
+    expect(listCustomersWithStats('91234')[0].name).toBe('Priya Verma');
+    expect(listCustomersWithStats('Basopatti')[0].name).toBe('Amit Sharma');
+    expect(listCustomersWithStats('Patna')[0].name).toBe('Priya Verma');
+    expect(listCustomersWithStats('Bihar')).toHaveLength(2);
   });
 });
 

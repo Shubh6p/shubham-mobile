@@ -5,6 +5,8 @@ import type { NavRoute } from './Sidebar';
 import { ToastContainer } from '../components/ToastContainer';
 import { InventoryPage } from '../modules/inventory/InventoryPage';
 import { BillingPage } from '../modules/billing/BillingPage';
+import { CustomersPage } from '../modules/customers/CustomersPage';
+import { InvoicesPage } from '../modules/invoices/InvoicesPage';
 import { SalesPage } from '../modules/sales/SalesPage';
 import { SettingsPage } from '../modules/settings/SettingsPage';
 import type { StartupStatus } from '../types/api';
@@ -59,13 +61,20 @@ export default function App() {
 
   const handleOpenInvoiceFromInventory = (invoiceId: number) => {
     setPendingInvoiceId(invoiceId);
-    setRoute('sales');
+    setRoute('invoices');
   };
 
   return (
     <Layout activeRoute={route} onSelectRoute={setRoute} shopName={shopName}>
       {route === 'inventory' && <InventoryPage onOpenInvoice={handleOpenInvoiceFromInventory} />}
       {route === 'billing' && <BillingPage />}
+      {route === 'invoices' && (
+        <InvoicesPage
+          externalInvoiceId={pendingInvoiceId}
+          onClearExternalInvoice={() => setPendingInvoiceId(null)}
+        />
+      )}
+      {route === 'customers' && <CustomersPage />}
       {route === 'sales' && (
         <SalesPage
           initialInvoiceId={pendingInvoiceId}

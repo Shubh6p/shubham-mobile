@@ -113,3 +113,15 @@ export function archiveBrand(brandId: number): void {
 
   db.prepare('UPDATE brands SET is_active = 0, updated_at = ? WHERE id = ?').run(new Date().toISOString(), brandId);
 }
+
+export function restoreBrand(brandId: number): BrandRecord {
+  const db = getDb();
+  const existing = db
+    .prepare('SELECT id, category_id FROM brands WHERE id = ?')
+    .get(brandId) as { id: number; category_id: number } | undefined;
+  if (!existing) {
+    throw new Error('Brand not found.');
+  }
+  db.prepare('UPDATE brands SET is_active = 1, updated_at = ? WHERE id = ?').run(new Date().toISOString(), brandId);
+  return listBrandsByCategory(existing.category_id).find((b) => b.id === brandId)!;
+}

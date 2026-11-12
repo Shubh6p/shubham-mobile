@@ -58,12 +58,21 @@ export function ProductTable({
 
   const handleConfirmDeleteProduct = async () => {
     if (!confirmDeleteProduct) return;
+    const deletedProduct = confirmDeleteProduct;
     try {
       setBusy(true);
-      await window.api.products.archive(confirmDeleteProduct.id);
-      showToast(`Removed "${confirmDeleteProduct.name}" from active inventory`, 'success');
+      await window.api.products.archive(deletedProduct.id);
       setConfirmDeleteProduct(null);
       onRefresh();
+      showToast(`Removed "${deletedProduct.name}" from active inventory`, 'success', {
+        durationMs: 5000,
+        actionLabel: 'Undo',
+        onAction: async () => {
+          await window.api.products.restore(deletedProduct.id);
+          onRefresh();
+          showToast(`Restored "${deletedProduct.name}"`, 'info');
+        }
+      });
     } catch (err) {
       showToast(getErrorMessage(err), 'error');
       setConfirmDeleteProduct(null);
@@ -74,14 +83,29 @@ export function ProductTable({
 
   const handleConfirmDeleteUnit = async () => {
     if (!confirmDeleteUnit) return;
+    const deletedUnit = confirmDeleteUnit;
     try {
       setBusy(true);
-      await window.api.stock.delete(confirmDeleteUnit.id);
-      showToast('In-stock unit deleted', 'success');
-      const pid = confirmDeleteUnit.product_id;
+      await window.api.stock.delete(deletedUnit.id);
+      const pid = deletedUnit.product_id;
       setConfirmDeleteUnit(null);
       await loadUnits(pid);
       onRefresh();
+      showToast('In-stock unit deleted', 'success', {
+        durationMs: 5000,
+        actionLabel: 'Undo',
+        onAction: async () => {
+          await window.api.stock.restore({
+            productId: pid,
+            imei1: deletedUnit.imei1,
+            imei2: deletedUnit.imei2,
+            serialNo: deletedUnit.serial_no
+          });
+          await loadUnits(pid);
+          onRefresh();
+          showToast('Deleted unit restored', 'info');
+        }
+      });
     } catch (err) {
       showToast(getErrorMessage(err), 'error');
       setConfirmDeleteUnit(null);

@@ -115,3 +115,16 @@ export function archiveCategory(categoryId: number): void {
     categoryId
   );
 }
+
+export function restoreCategory(categoryId: number): CategoryRecord {
+  const db = getDb();
+  const existing = db.prepare('SELECT id FROM categories WHERE id = ?').get(categoryId) as { id: number } | undefined;
+  if (!existing) {
+    throw new Error('Category not found.');
+  }
+  db.prepare('UPDATE categories SET is_active = 1, updated_at = ? WHERE id = ?').run(
+    new Date().toISOString(),
+    categoryId
+  );
+  return listActiveCategories().find((c) => c.id === categoryId)!;
+}

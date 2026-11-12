@@ -1,6 +1,6 @@
-import { Boxes, FileText, Receipt, Settings, Smartphone } from 'lucide-react';
+import { BarChart3, Boxes, FileText, Receipt, Settings, Smartphone, Users } from 'lucide-react';
 
-export type NavRoute = 'inventory' | 'billing' | 'sales' | 'settings';
+export type NavRoute = 'inventory' | 'billing' | 'invoices' | 'customers' | 'sales' | 'settings';
 
 interface SidebarProps {
   activeRoute: NavRoute;
@@ -11,7 +11,9 @@ interface SidebarProps {
 const NAV_ITEMS: Array<{ id: NavRoute; label: string; icon: typeof Boxes }> = [
   { id: 'inventory', label: 'Inventory', icon: Boxes },
   { id: 'billing', label: 'Sleek Bill', icon: Receipt },
-  { id: 'sales', label: 'Sales', icon: FileText },
+  { id: 'invoices', label: 'Invoices', icon: FileText },
+  { id: 'customers', label: 'Customers', icon: Users },
+  { id: 'sales', label: 'Sales', icon: BarChart3 },
   { id: 'settings', label: 'Settings', icon: Settings }
 ];
 

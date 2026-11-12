@@ -1,8 +1,10 @@
-import { CheckCircle2, Info, X, XCircle } from 'lucide-react';
+import { useState } from 'react';
+import { CheckCircle2, Info, RotateCcw, X, XCircle } from 'lucide-react';
 import { useToastStore } from '../stores/toastStore';
 
 export function ToastContainer() {
   const { toasts, dismissToast } = useToastStore();
+  const [busyId, setBusyId] = useState<number | null>(null);
   if (toasts.length === 0) return null;
 
   return (
@@ -18,13 +20,35 @@ export function ToastContainer() {
             : 'border-slate-200 bg-white text-slate-900';
         const iconClass = isSuccess ? 'text-emerald-600' : isError ? 'text-rose-600' : 'text-indigo-600';
 
+        const handleAction = async () => {
+          if (!toast.onAction || busyId === toast.id) return;
+          try {
+            setBusyId(toast.id);
+            await toast.onAction();
+            dismissToast(toast.id);
+          } finally {
+            setBusyId(null);
+          }
+        };
+
         return (
           <div
             key={toast.id}
-            className={`flex items-start gap-3 rounded-xl border p-3.5 shadow-lg ${styleClass}`}
+            className={`flex items-center gap-3 rounded-xl border p-3.5 shadow-lg ${styleClass}`}
           >
-            <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${iconClass}`} />
+            <Icon className={`h-5 w-5 shrink-0 ${iconClass}`} />
             <p className="flex-1 text-sm font-medium">{toast.message}</p>
+            {toast.actionLabel && toast.onAction && (
+              <button
+                type="button"
+                disabled={busyId === toast.id}
+                onClick={handleAction}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                <RotateCcw className="h-3 w-3" />
+                {busyId === toast.id ? 'Undoing...' : toast.actionLabel}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => dismissToast(toast.id)}

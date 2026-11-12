@@ -2,6 +2,7 @@ import { ipcMain } from 'electron';
 import {
   archiveProduct,
   listProductsByCategory,
+  restoreProduct,
   saveProductWithStock,
   searchInventory,
   updateProduct,
@@ -45,6 +46,10 @@ export function registerProductIpc(): void {
 
   ipcMain.handle('products:archive', (_event, productId: number) => {
     archiveProduct(productId);
+  });
+
+  ipcMain.handle('products:restore', (_event, productId: number) => {
+    return restoreProduct(productId);
   });
 }
 

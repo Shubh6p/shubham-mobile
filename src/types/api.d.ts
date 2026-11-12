@@ -162,6 +162,12 @@ export interface InvoiceItemRecord {
   line_total: number;
 }
 
+export interface CustomerWithStats extends CustomerItem {
+  invoice_count: number;
+  total_spent: number;
+  last_purchase_date: string | null;
+}
+
 export interface InvoiceShopSnapshot {
   shop_name: string;
   shop_address: string;
@@ -271,11 +277,13 @@ export interface ShopApi {
     list: () => Promise<CategoryItem[]>;
     create: (input: { name: string; type?: 'accessory' | 'other'; hasBrands?: boolean }) => Promise<CategoryItem>;
     archive: (categoryId: number) => Promise<void>;
+    restore: (categoryId: number) => Promise<CategoryItem>;
   };
   brands: {
     listByCategory: (categoryId: number) => Promise<BrandItem[]>;
     create: (input: { categoryId: number; name: string }) => Promise<BrandItem>;
     archive: (brandId: number) => Promise<void>;
+    restore: (brandId: number) => Promise<BrandItem>;
   };
   products: {
     listByCategory: (params: { categoryId: number; brandId?: number | null }) => Promise<ProductItem[]>;
@@ -292,13 +300,21 @@ export interface ShopApi {
       lowStockLimit: number;
     }) => Promise<ProductItem>;
     archive: (productId: number) => Promise<void>;
+    restore: (productId: number) => Promise<ProductItem>;
   };
   stock: {
     listByProduct: (productId: number) => Promise<StockItem[]>;
     update: (input: { id: number; imei1?: string; imei2?: string; serialNo?: string }) => Promise<StockItem>;
     delete: (stockItemId: number) => Promise<void>;
+    restore: (input: {
+      productId: number;
+      imei1?: string | null;
+      imei2?: string | null;
+      serialNo?: string | null;
+    }) => Promise<StockItem>;
   };
   customers: {
+    listWithStats: (query?: string) => Promise<CustomerWithStats[]>;
     findByPhone: (phone: string) => Promise<CustomerItem | null>;
     upsert: (input: {
       name: string;

@@ -175,11 +175,20 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
 
   const handleArchiveCategory = async () => {
     if (!confirmArchiveCategory) return;
+    const archived = confirmArchiveCategory;
     try {
-      await window.api.categories.archive(confirmArchiveCategory.id);
-      showToast(`Category "${confirmArchiveCategory.name}" hidden`, 'success');
+      await window.api.categories.archive(archived.id);
       setConfirmArchiveCategory(null);
       await loadCurrentView();
+      showToast(`Category "${archived.name}" hidden`, 'success', {
+        durationMs: 5000,
+        actionLabel: 'Undo',
+        onAction: async () => {
+          await window.api.categories.restore(archived.id);
+          await loadCurrentView();
+          showToast(`Restored category "${archived.name}"`, 'info');
+        }
+      });
     } catch (err) {
       showToast(getErrorMessage(err), 'error');
       setConfirmArchiveCategory(null);
@@ -188,11 +197,20 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
 
   const handleArchiveBrand = async () => {
     if (!confirmArchiveBrand) return;
+    const archived = confirmArchiveBrand;
     try {
-      await window.api.brands.archive(confirmArchiveBrand.id);
-      showToast(`Brand "${confirmArchiveBrand.name}" hidden`, 'success');
+      await window.api.brands.archive(archived.id);
       setConfirmArchiveBrand(null);
       await loadCurrentView();
+      showToast(`Brand "${archived.name}" hidden`, 'success', {
+        durationMs: 5000,
+        actionLabel: 'Undo',
+        onAction: async () => {
+          await window.api.brands.restore(archived.id);
+          await loadCurrentView();
+          showToast(`Restored brand "${archived.name}"`, 'info');
+        }
+      });
     } catch (err) {
       showToast(getErrorMessage(err), 'error');
       setConfirmArchiveBrand(null);

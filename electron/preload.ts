@@ -17,12 +17,14 @@ const api = {
     list: () => ipcRenderer.invoke('categories:list'),
     create: (input: { name: string; type?: 'accessory' | 'other'; hasBrands?: boolean }) =>
       ipcRenderer.invoke('categories:create', input),
-    archive: (categoryId: number) => ipcRenderer.invoke('categories:archive', categoryId)
+    archive: (categoryId: number) => ipcRenderer.invoke('categories:archive', categoryId),
+    restore: (categoryId: number) => ipcRenderer.invoke('categories:restore', categoryId)
   },
   brands: {
     listByCategory: (categoryId: number) => ipcRenderer.invoke('brands:listByCategory', categoryId),
     create: (input: { categoryId: number; name: string }) => ipcRenderer.invoke('brands:create', input),
-    archive: (brandId: number) => ipcRenderer.invoke('brands:archive', brandId)
+    archive: (brandId: number) => ipcRenderer.invoke('brands:archive', brandId),
+    restore: (brandId: number) => ipcRenderer.invoke('brands:restore', brandId)
   },
   products: {
     listByCategory: (params: { categoryId: number; brandId?: number | null }) =>
@@ -30,15 +32,19 @@ const api = {
     search: (query: string) => ipcRenderer.invoke('products:search', query),
     save: (input: unknown) => ipcRenderer.invoke('products:save', input),
     update: (input: unknown) => ipcRenderer.invoke('products:update', input),
-    archive: (productId: number) => ipcRenderer.invoke('products:archive', productId)
+    archive: (productId: number) => ipcRenderer.invoke('products:archive', productId),
+    restore: (productId: number) => ipcRenderer.invoke('products:restore', productId)
   },
   stock: {
     listByProduct: (productId: number) => ipcRenderer.invoke('stock:listByProduct', productId),
     update: (input: { id: number; imei1?: string; imei2?: string; serialNo?: string }) =>
       ipcRenderer.invoke('stock:update', input),
-    delete: (stockItemId: number) => ipcRenderer.invoke('stock:delete', stockItemId)
+    delete: (stockItemId: number) => ipcRenderer.invoke('stock:delete', stockItemId),
+    restore: (input: { productId: number; imei1?: string | null; imei2?: string | null; serialNo?: string | null }) =>
+      ipcRenderer.invoke('stock:restore', input)
   },
   customers: {
+    listWithStats: (query?: string) => ipcRenderer.invoke('customers:listWithStats', query),
     findByPhone: (phone: string) => ipcRenderer.invoke('customers:findByPhone', phone),
     upsert: (input: unknown) => ipcRenderer.invoke('customers:upsert', input)
   },

@@ -94,6 +94,7 @@ export function ProductForm({
   });
 
   const selectedCategoryId = watch('categoryId');
+  const selectedBrandIdValue = watch('brandId');
   const trackBySerial = watch('trackBySerial');
   const selectedCategory = categories.find((c) => c.id === selectedCategoryId);
   const isPhoneStyle = selectedCategory?.type === 'phone' || selectedCategory?.has_brands === 1;
@@ -286,9 +287,11 @@ export function ProductForm({
               <label className="mb-1 block text-xs font-medium text-slate-700">Brand *</label>
               <select
                 disabled={lockCategoryAndBrand || Boolean(initialProduct)}
-                {...register('brandId', {
-                  setValueAs: (v) => (v === '' || v === null ? null : Number(v))
-                })}
+                value={selectedBrandIdValue ?? ''}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setValue('brandId', raw === '' ? null : Number(raw), { shouldValidate: true });
+                }}
                 className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none disabled:bg-slate-100"
               >
                 <option value="">Select brand</option>

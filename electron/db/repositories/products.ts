@@ -505,3 +505,16 @@ export function archiveProduct(productId: number): void {
     productId
   );
 }
+
+export function restoreProduct(productId: number): ProductRecord {
+  const db = getDb();
+  const existing = db.prepare('SELECT id FROM products WHERE id = ?').get(productId) as { id: number } | undefined;
+  if (!existing) {
+    throw new Error('Product not found.');
+  }
+  db.prepare('UPDATE products SET is_active = 1, updated_at = ? WHERE id = ?').run(
+    new Date().toISOString(),
+    productId
+  );
+  return getProductById(productId)!;
+}

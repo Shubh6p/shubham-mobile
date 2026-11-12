@@ -22,6 +22,44 @@ export interface CustomerUpsertInput {
   pincode?: string;
 }
 
+export interface CustomerWithStats extends CustomerRecord {
+  invoice_count: number;
+  total_spent: number;
+  last_purchase_date: string | null;
+}
+
+export function listCustomersWithStats(query?: string): CustomerWithStats[] {
+  const db = getDb();
+  const trimmed = (query ?? '').trim();
+  const whereClause = trimmed
+    ? `WHERE (
+        LOWER(c.name) LIKE LOWER(@q)
+        OR LOWER(c.phone) LIKE LOWER(@q)
+        OR LOWER(COALESCE(c.village, '')) LIKE LOWER(@q)
+        OR LOWER(COALESCE(c.district, '')) LIKE LOWER(@q)
+        OR LOWER(COALESCE(c.state, '')) LIKE LOWER(@q)
+        OR LOWER(COALESCE(c.pincode, '')) LIKE LOWER(@q)
+      )`
+    : '';
+
+  return db
+    .prepare(
+      `
+      SELECT
+        c.*,
+        COUNT(i.id) AS invoice_count,
+        COALESCE(SUM(i.grand_total), 0) AS total_spent,
+        MAX(i.invoice_date) AS last_purchase_date
+      FROM customers c
+      LEFT JOIN invoices i ON i.customer_id = c.id AND i.status = 'active'
+      ${whereClause}
+      GROUP BY c.id
+      ORDER BY total_spent DESC, invoice_count DESC, c.id DESC
+      `
+    )
+    .all(trimmed ? { q: `%${trimmed}%` } : {}) as CustomerWithStats[];
+}
+
 export function findCustomerByPhone(phone: string): CustomerRecord | undefined {
   const trimmed = phone.trim();
   if (!trimmed) return undefined;
