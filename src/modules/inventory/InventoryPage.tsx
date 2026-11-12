@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Boxes,
@@ -34,10 +34,19 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
   const showToast = useToastStore((s) => s.showToast);
 
   const [categories, setCategories] = useState<CategoryItem[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<CategoryItem | null>(null);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
   const [brands, setBrands] = useState<BrandItem[]>([]);
-  const [selectedBrand, setSelectedBrand] = useState<BrandItem | null>(null);
+  const [selectedBrandId, setSelectedBrandId] = useState<number | null>(null);
   const [products, setProducts] = useState<ProductItem[]>([]);
+
+  const selectedCategory = useMemo(
+    () => categories.find((c) => c.id === selectedCategoryId) ?? null,
+    [categories, selectedCategoryId]
+  );
+  const selectedBrand = useMemo(
+    () => brands.find((b) => b.id === selectedBrandId) ?? null,
+    [brands, selectedBrandId]
+  );
   const [defaultTaxPercent, setDefaultTaxPercent] = useState<number>(18);
   const [loading, setLoading] = useState(true);
 
@@ -76,23 +85,21 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
     try {
       const cats = await loadCategories();
 
-      if (selectedCategory) {
-        const refreshedCat = cats.find((c) => c.id === selectedCategory.id) ?? null;
+      if (selectedCategoryId !== null) {
+        const refreshedCat = cats.find((c) => c.id === selectedCategoryId) ?? null;
         if (!refreshedCat) {
-          setSelectedCategory(null);
-          setSelectedBrand(null);
+          setSelectedCategoryId(null);
+          setSelectedBrandId(null);
           setProducts([]);
           setBrands([]);
           return;
         }
-        setSelectedCategory(refreshedCat);
 
         if (refreshedCat.has_brands === 1) {
           const brandList = await window.api.brands.listByCategory(refreshedCat.id);
           setBrands(brandList);
-          if (selectedBrand) {
-            const refreshedBrand = brandList.find((b) => b.id === selectedBrand.id) ?? null;
-            setSelectedBrand(refreshedBrand);
+          if (selectedBrandId !== null) {
+            const refreshedBrand = brandList.find((b) => b.id === selectedBrandId) ?? null;
             if (refreshedBrand) {
               const prods = await window.api.products.listByCategory({
                 categoryId: refreshedCat.id,
@@ -100,22 +107,30 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
               });
               setProducts(prods);
             } else {
+              setSelectedBrandId(null);
               setProducts([]);
             }
           } else {
             setProducts([]);
           }
         } else {
+          setBrands([]);
+          if (selectedBrandId !== null) {
+            setSelectedBrandId(null);
+          }
           const prods = await window.api.products.listByCategory({ categoryId: refreshedCat.id });
           setProducts(prods);
         }
+      } else {
+        setBrands([]);
+        setProducts([]);
       }
     } catch (err) {
       showToast(getErrorMessage(err), 'error');
     } finally {
       setLoading(false);
     }
-  }, [loadCategories, selectedBrand, selectedCategory, showToast]);
+  }, [loadCategories, selectedBrandId, selectedCategoryId, showToast]);
 
   useEffect(() => {
     void loadCurrentView();
@@ -149,15 +164,12 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
     setSearchQuery('');
     setSearchResults([]);
     setHighlightProductId(item.id);
-    setSelectedCategory(cat);
+    setSelectedCategoryId(cat.id);
 
     if (cat.has_brands === 1 && item.brand_id) {
-      const brandList = await window.api.brands.listByCategory(cat.id);
-      setBrands(brandList);
-      const brand = brandList.find((b) => b.id === item.brand_id) ?? null;
-      setSelectedBrand(brand);
+      setSelectedBrandId(item.brand_id);
     } else {
-      setSelectedBrand(null);
+      setSelectedBrandId(null);
     }
   };
 
@@ -205,8 +217,8 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
             <button
               type="button"
               onClick={() => {
-                setSelectedCategory(null);
-                setSelectedBrand(null);
+                setSelectedCategoryId(null);
+                setSelectedBrandId(null);
                 setHighlightProductId(null);
               }}
               className={`font-medium transition-colors ${
@@ -221,7 +233,7 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedBrand(null);
+                    setSelectedBrandId(null);
                     setHighlightProductId(null);
                   }}
                   className={`font-medium transition-colors ${
@@ -322,14 +334,14 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
                 key={cat.id}
                 onClick={() => {
                   setHighlightProductId(null);
-                  setSelectedCategory(cat);
+                  setSelectedCategoryId(cat.id);
                 }}
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    setSelectedCategory(cat);
+                    setSelectedCategoryId(cat.id);
                   }
                 }}
                 className="group relative flex cursor-pointer items-center justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-xs transition-all hover:border-indigo-300 hover:shadow-md"
@@ -385,7 +397,7 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
           <div className="flex items-center justify-between">
             <button
               type="button"
-              onClick={() => setSelectedCategory(null)}
+              onClick={() => setSelectedCategoryId(null)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               <ArrowLeft className="h-4 w-4" />
@@ -399,14 +411,14 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
                 key={brand.id}
                 onClick={() => {
                   setHighlightProductId(null);
-                  setSelectedBrand(brand);
+                  setSelectedBrandId(brand.id);
                 }}
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    setSelectedBrand(brand);
+                    setSelectedBrandId(brand.id);
                   }
                 }}
                 className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition-all hover:border-indigo-300 hover:shadow-md"
@@ -456,9 +468,9 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
               type="button"
               onClick={() => {
                 if (selectedBrand) {
-                  setSelectedBrand(null);
+                  setSelectedBrandId(null);
                 } else {
-                  setSelectedCategory(null);
+                  setSelectedCategoryId(null);
                 }
                 setHighlightProductId(null);
               }}
