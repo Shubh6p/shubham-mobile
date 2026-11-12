@@ -130,15 +130,30 @@ export function ProductForm({
     window.api.brands.listByCategory(selectedCategory.id).then((list) => {
       if (cancelled) return;
       setBrands(list);
-      const currentBrand = watch('brandId');
-      if (!currentBrand && list.length > 0) {
-        setValue('brandId', initialBrandId ?? list[0].id);
-      }
     });
     return () => {
       cancelled = true;
     };
-  }, [open, selectedCategory, initialBrandId, setValue, watch]);
+  }, [open, selectedCategory]);
+
+  // Sync <select> DOM value after brand <option> elements mount
+  useEffect(() => {
+    if (!open || !selectedCategory || selectedCategory.has_brands !== 1 || brands.length === 0) {
+      return;
+    }
+    const currentBrand = watch('brandId');
+    if (currentBrand && brands.some((b) => b.id === currentBrand)) {
+      setValue('brandId', currentBrand);
+      return;
+    }
+    const preferred =
+      (initialProduct?.brand_id && brands.some((b) => b.id === initialProduct.brand_id)
+        ? initialProduct.brand_id
+        : null) ??
+      (initialBrandId && brands.some((b) => b.id === initialBrandId) ? initialBrandId : null) ??
+      brands[0].id;
+    setValue('brandId', preferred);
+  }, [open, selectedCategory, brands, initialProduct, initialBrandId, setValue, watch]);
 
   const submitWithMode = async (values: FormValues, addAnother: boolean) => {
     setServerError(null);

@@ -15,6 +15,7 @@ import {
   updateProduct
 } from '../electron/db/repositories/products';
 import { deleteStockItem, listStockItemsByProduct, updateStockItem } from '../electron/db/repositories/stock';
+import { cancelInvoice, issueInvoice } from '../electron/services/billing';
 
 // Valid 15-digit Luhn IMEIs for tests
 const IMEI_A = '354928590167742';
@@ -226,6 +227,46 @@ describe('Phase 2: Inventory Repositories & Stock Rules', () => {
     expect(byName.some((r) => r.id === q1.product.id)).toBe(true);
 
     expect(listProductsByCategory(chargers.id)).toHaveLength(2);
+  });
+
+  it('allows deleting an in-stock unit that was previously on a cancelled invoice', () => {
+    const mobileCat = listActiveCategories().find((c) => c.name === 'Mobile Phones')!;
+    const realme = listBrandsByCategory(mobileCat.id).find((b) => b.name === 'Realme')!;
+
+    const created = saveProductWithStock({
+      categoryId: mobileCat.id,
+      brandId: realme.id,
+      name: 'Realme C65',
+      colour: 'Black',
+      ram: '6 GB',
+      storage: '128 GB',
+      pricePaise: 1299900,
+      taxPercent: 18,
+      trackMode: 'unit',
+      imei1: IMEI_A
+    });
+    const unit = listStockItemsByProduct(created.product.id)[0];
+
+    const issued = issueInvoice({
+      customer: { phone: '9876543210', name: 'Test Buyer', state: 'Bihar' },
+      paymentMode: 'cash',
+      lines: [
+        {
+          productId: created.product.id,
+          stockItemId: unit.id,
+          unitPricePaise: 1299900,
+          taxPercent: 18,
+          quantity: 1
+        }
+      ]
+    });
+
+    cancelInvoice({ invoiceId: issued.invoice.id, reason: 'Test bill cancelled' });
+
+    // Unit is back in stock; deleting it must not fail with FK constraint
+    deleteStockItem(unit.id);
+    expect(listStockItemsByProduct(created.product.id)).toHaveLength(0);
+    expect(getProductById(created.product.id)?.stock_count).toBe(0);
   });
 });
 

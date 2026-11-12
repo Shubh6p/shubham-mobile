@@ -121,5 +121,26 @@ export function deleteStockItem(stockItemId: number): void {
     throw new Error('Cannot delete a unit that has already been sold.');
   }
 
-  db.prepare('DELETE FROM stock_items WHERE id = ?').run(stockItemId);
+  const activeInvoice = db
+    .prepare(
+      `
+      SELECT i.invoice_no
+      FROM invoice_items ii
+      JOIN invoices i ON i.id = ii.invoice_id
+      WHERE ii.stock_item_id = ? AND i.status = 'issued'
+      LIMIT 1
+      `
+    )
+    .get(stockItemId) as { invoice_no: string } | undefined;
+
+  if (activeInvoice) {
+    throw new Error(`Cannot delete unit linked to issued invoice ${activeInvoice.invoice_no}.`);
+  }
+
+  const tx = db.transaction(() => {
+    // Preserve cancelled invoice line snapshots (description, imei_or_serial) while detaching FK
+    db.prepare('UPDATE invoice_items SET stock_item_id = NULL WHERE stock_item_id = ?').run(stockItemId);
+    db.prepare('DELETE FROM stock_items WHERE id = ?').run(stockItemId);
+  });
+  tx();
 }
