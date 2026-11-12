@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FileDown, PlusCircle, Printer } from 'lucide-react';
+import { Ban, FileDown, PlusCircle, Printer } from 'lucide-react';
 import { Modal } from '../../components/Modal';
 import { getErrorMessage } from '../../lib/errors';
 import { buildInvoiceHtml, getInvoiceLayoutMode } from '../../lib/invoiceTemplate';
@@ -10,26 +10,37 @@ interface InvoicePreviewModalProps {
   open: boolean;
   detail: InvoiceDetail | null;
   autoPrintOnOpen?: boolean;
+  showNewBillButton?: boolean;
+  allowCancel?: boolean;
   onClose: () => void;
-  onNewBill: () => void;
+  onNewBill?: () => void;
+  onInvoiceUpdated?: (detail: InvoiceDetail) => void;
 }
 
 export function InvoicePreviewModal({
   open,
   detail,
   autoPrintOnOpen = false,
+  showNewBillButton = true,
+  allowCancel = false,
   onClose,
-  onNewBill
+  onNewBill,
+  onInvoiceUpdated
 }: InvoicePreviewModalProps) {
   const showToast = useToastStore((s) => s.showToast);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
   const [savingPdf, setSavingPdf] = useState(false);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelling, setCancelling] = useState(false);
   const autoPrintedInvoiceIdRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!open) {
       autoPrintedInvoiceIdRef.current = null;
+      setShowCancelConfirm(false);
+      setCancelReason('');
       return;
     }
 
@@ -106,63 +117,161 @@ export function InvoicePreviewModal({
     return 'Multi-Page A4 (>25 items)';
   }, [detail]);
 
+  const handleConfirmCancel = async () => {
+    if (!detail || cancelling) return;
+    const trimmed = cancelReason.trim();
+    if (trimmed.length < 3) {
+      showToast('Please enter a cancellation reason (at least 3 characters).', 'error');
+      return;
+    }
+
+    setCancelling(true);
+    try {
+      const updated = await window.api.invoices.cancel({
+        invoiceId: detail.invoice.id,
+        reason: trimmed
+      });
+      setShowCancelConfirm(false);
+      setCancelReason('');
+      onInvoiceUpdated?.(updated);
+      showToast(`Invoice ${updated.invoice.invoice_no} cancelled and stock restored.`, 'success');
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   if (!detail) return null;
 
+  const isCancelled = detail.invoice.status === 'cancelled';
+
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={`Invoice ${detail.invoice.invoice_no} — Print Preview`}
-      maxWidthClass="max-w-5xl"
-    >
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-600">
-          <div>
-            <span className="font-semibold text-slate-800">{layoutLabel}</span>
-            <span className="ml-2 text-slate-500">
-              &bull; {detail.items.length} line{detail.items.length === 1 ? '' : 's'}
-            </span>
+    <>
+      <Modal
+        open={open}
+        onClose={onClose}
+        title={`Invoice ${detail.invoice.invoice_no} — ${isCancelled ? 'CANCELLED' : 'Print Preview'}`}
+        maxWidthClass="max-w-5xl"
+      >
+        <div className="space-y-4">
+          {isCancelled && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800">
+              <strong className="font-semibold">CANCELLED:</strong>{' '}
+              {detail.invoice.cancelled_reason || 'No reason recorded.'}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-600">
+            <div>
+              <span className="font-semibold text-slate-800">{layoutLabel}</span>
+              <span className="ml-2 text-slate-500">
+                &bull; {detail.items.length} line{detail.items.length === 1 ? '' : 's'}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {allowCancel && !isCancelled && (
+                <button
+                  type="button"
+                  onClick={() => setShowCancelConfirm(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                >
+                  <Ban className="h-4 w-4" />
+                  <span>Cancel Bill</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={savingPdf}
+                onClick={() => void handleSavePdf()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+              >
+                <FileDown className="h-4 w-4" />
+                <span>{savingPdf ? 'Saving PDF...' : 'Save as PDF'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={printing}
+                onClick={() => void handlePrint()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-60"
+              >
+                <Printer className="h-4 w-4" />
+                <span>{printing ? 'Printing...' : allowCancel ? 'Reprint' : 'Print'}</span>
+              </button>
+
+              {showNewBillButton && onNewBill && (
+                <button
+                  type="button"
+                  onClick={onNewBill}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700"
+                >
+                  <PlusCircle className="h-4 w-4" />
+                  <span>New Bill</span>
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={savingPdf}
-              onClick={() => void handleSavePdf()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
-            >
-              <FileDown className="h-4 w-4" />
-              <span>{savingPdf ? 'Saving PDF...' : 'Save as PDF'}</span>
-            </button>
+          <iframe
+            title={`Invoice ${detail.invoice.invoice_no}`}
+            srcDoc={html}
+            sandbox="allow-same-origin"
+            className="h-[68vh] w-full rounded-xl border border-slate-300 bg-slate-200"
+          />
+        </div>
+      </Modal>
 
-            <button
-              type="button"
-              disabled={printing}
-              onClick={() => void handlePrint()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-60"
-            >
-              <Printer className="h-4 w-4" />
-              <span>{printing ? 'Printing...' : 'Print'}</span>
-            </button>
+      <Modal
+        open={showCancelConfirm}
+        onClose={() => !cancelling && setShowCancelConfirm(false)}
+        title={`Cancel ${detail.invoice.invoice_no}?`}
+        maxWidthClass="max-w-md"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Cancelling this bill will mark it as <strong>CANCELLED</strong>, restore sold IMEIs/units and
+            quantities back to inventory, and exclude it from sales totals. The invoice number will{' '}
+            <strong>not</strong> be reused.
+          </p>
 
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">
+              Cancellation Reason *
+            </label>
+            <textarea
+              rows={3}
+              autoFocus
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              placeholder="e.g. Wrong IMEI selected or customer changed model"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-rose-500 focus:outline-none"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={onNewBill}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700"
+              disabled={cancelling}
+              onClick={() => setShowCancelConfirm(false)}
+              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
-              <PlusCircle className="h-4 w-4" />
-              <span>New Bill</span>
+              Keep Bill
+            </button>
+            <button
+              type="button"
+              disabled={cancelling}
+              onClick={() => void handleConfirmCancel()}
+              className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-rose-700 disabled:opacity-60"
+            >
+              {cancelling ? 'Cancelling...' : 'Confirm Cancel Bill'}
             </button>
           </div>
         </div>
-
-        <iframe
-          title={`Invoice ${detail.invoice.invoice_no}`}
-          srcDoc={html}
-          sandbox="allow-same-origin"
-          className="h-[68vh] w-full rounded-xl border border-slate-300 bg-slate-200"
-        />
-      </div>
-    </Modal>
+      </Modal>
+    </>
   );
 }
+

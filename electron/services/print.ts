@@ -1,8 +1,13 @@
 import { app, BrowserWindow, dialog } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getInvoiceById } from '../db/repositories/invoices';
+import {
+  getInvoiceById,
+  listAllFilteredSalesForExport,
+  type SalesFilterInput
+} from '../db/repositories/invoices';
 import { getShopLogoDataUrl } from '../db/repositories/settings';
+import { buildSalesCsv } from '../lib/csv';
 import { buildInvoiceHtml } from '../lib/invoiceTemplate';
 
 function sanitizeFileName(name: string): string {
@@ -105,3 +110,35 @@ export async function saveInvoicePdf(
     }
   }
 }
+
+export async function exportSalesCsv(
+  filter: SalesFilterInput,
+  parentWindow?: BrowserWindow | null
+): Promise<{ canceled: boolean; filePath: string | null; rowCount: number }> {
+  const rows = listAllFilteredSalesForExport(filter);
+  const csvContent = buildSalesCsv(rows);
+
+  const billsDir = path.join(app.getPath('documents'), 'ShopBills');
+  fs.mkdirSync(billsDir, { recursive: true });
+  const now = new Date();
+  const yyyymmdd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+  const defaultPath = path.join(billsDir, `sales-${yyyymmdd}.csv`);
+
+  const dialogOptions: Electron.SaveDialogOptions = {
+    title: 'Export Sales to CSV',
+    defaultPath,
+    filters: [{ name: 'CSV Spreadsheet', extensions: ['csv'] }]
+  };
+
+  const result = parentWindow
+    ? await dialog.showSaveDialog(parentWindow, dialogOptions)
+    : await dialog.showSaveDialog(dialogOptions);
+
+  if (result.canceled || !result.filePath) {
+    return { canceled: true, filePath: null, rowCount: rows.length };
+  }
+
+  fs.writeFileSync(result.filePath, csvContent, 'utf8');
+  return { canceled: false, filePath: result.filePath, rowCount: rows.length };
+}
+

@@ -1,7 +1,7 @@
 import { BrowserWindow, ipcMain } from 'electron';
-import { getInvoiceById } from '../db/repositories/invoices';
-import { issueInvoice, type IssueInvoiceInput } from '../services/billing';
-import { printInvoice, saveInvoicePdf } from '../services/print';
+import { getInvoiceById, querySales, type SalesFilterInput } from '../db/repositories/invoices';
+import { cancelInvoice, issueInvoice, type IssueInvoiceInput } from '../services/billing';
+import { exportSalesCsv, printInvoice, saveInvoicePdf } from '../services/print';
 
 export function registerInvoiceIpc(): void {
   ipcMain.handle('invoices:issue', (_event, input: IssueInvoiceInput) => {
@@ -12,6 +12,14 @@ export function registerInvoiceIpc(): void {
     return getInvoiceById(invoiceId);
   });
 
+  ipcMain.handle('invoices:listSales', (_event, filter: SalesFilterInput) => {
+    return querySales(filter);
+  });
+
+  ipcMain.handle('invoices:cancel', (_event, input: { invoiceId: number; reason: string }) => {
+    return cancelInvoice(input);
+  });
+
   ipcMain.handle('invoices:print', (_event, invoiceId: number) => {
     return printInvoice(invoiceId);
   });
@@ -20,4 +28,10 @@ export function registerInvoiceIpc(): void {
     const parentWindow = BrowserWindow.fromWebContents(event.sender);
     return saveInvoicePdf(invoiceId, parentWindow);
   });
+
+  ipcMain.handle('invoices:exportCsv', (event, filter: SalesFilterInput) => {
+    const parentWindow = BrowserWindow.fromWebContents(event.sender);
+    return exportSalesCsv(filter, parentWindow);
+  });
 }
+

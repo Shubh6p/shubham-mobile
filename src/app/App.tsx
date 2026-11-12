@@ -9,6 +9,7 @@ import { SettingsPage } from '../modules/settings/SettingsPage';
 export default function App() {
   const [route, setRoute] = useState<NavRoute>('inventory');
   const [shopName, setShopName] = useState<string>('Shubham Mobile');
+  const [pendingInvoiceId, setPendingInvoiceId] = useState<number | null>(null);
 
   useEffect(() => {
     window.api.settings
@@ -23,11 +24,21 @@ export default function App() {
       });
   }, []);
 
+  const handleOpenInvoiceFromInventory = (invoiceId: number) => {
+    setPendingInvoiceId(invoiceId);
+    setRoute('sales');
+  };
+
   return (
     <Layout activeRoute={route} onSelectRoute={setRoute} shopName={shopName}>
-      {route === 'inventory' && <InventoryPage />}
+      {route === 'inventory' && <InventoryPage onOpenInvoice={handleOpenInvoiceFromInventory} />}
       {route === 'billing' && <BillingPage />}
-      {route === 'sales' && <SalesPage />}
+      {route === 'sales' && (
+        <SalesPage
+          initialInvoiceId={pendingInvoiceId}
+          onInitialInvoiceHandled={() => setPendingInvoiceId(null)}
+        />
+      )}
       {route === 'settings' && <SettingsPage onShopNameUpdated={(name) => setShopName(name)} />}
     </Layout>
   );

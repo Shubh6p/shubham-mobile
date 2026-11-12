@@ -30,7 +30,7 @@ import { EditProductModal } from './EditProductModal';
 import { EditStockItemModal } from './EditStockItemModal';
 import { ProductTable } from './ProductTable';
 
-export function InventoryPage() {
+export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: number) => void }) {
   const showToast = useToastStore((s) => s.showToast);
 
   const [categories, setCategories] = useState<CategoryItem[]>([]);
@@ -518,6 +518,7 @@ export function InventoryPage() {
               onEditProduct={(p) => setEditingProduct(p)}
               onEditStockItem={(item, isPhone) => setEditingStock({ item, isPhone })}
               onRefresh={() => void loadCurrentView()}
+              onOpenInvoice={onOpenInvoice}
               highlightProductId={highlightProductId}
             />
           )}

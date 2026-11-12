@@ -179,6 +179,59 @@ export interface InvoiceDetail {
   shop: InvoiceShopSnapshot;
 }
 
+export interface SalesFilterInput {
+  fromDate?: string;
+  toDate?: string;
+  paymentMode?: 'all' | 'cash' | 'upi' | 'card' | 'mixed';
+  status?: 'all' | 'active' | 'cancelled';
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface SalesRow {
+  id: number;
+  invoice_no: string;
+  invoice_date: string;
+  customer_name: string | null;
+  customer_phone: string | null;
+  items_count: number;
+  subtotal: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  round_off: number;
+  grand_total: number;
+  payment_mode: 'cash' | 'upi' | 'card' | 'mixed';
+  status: 'active' | 'cancelled';
+  cancelled_reason: string | null;
+}
+
+export interface SalesDailyPoint {
+  date: string;
+  label: string;
+  totalSalesPaise: number;
+  billCount: number;
+}
+
+export interface SalesSummaryStats {
+  totalSalesPaise: number;
+  totalTaxPaise: number;
+  billCount: number;
+  phonesSold: number;
+  bestSellingBrand: { name: string; unitsSold: number; revenuePaise: number } | null;
+  dailySeries: SalesDailyPoint[];
+}
+
+export interface SalesQueryResult {
+  rows: SalesRow[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  summary: SalesSummaryStats;
+}
+
 export interface ShopApi {
   system: {
     getAppInfo: () => Promise<AppInfo>;
@@ -228,8 +281,15 @@ export interface ShopApi {
   invoices: {
     issue: (input: IssueInvoiceInput) => Promise<InvoiceDetail>;
     getById: (invoiceId: number) => Promise<InvoiceDetail | null>;
+    listSales: (filter: SalesFilterInput) => Promise<SalesQueryResult>;
+    cancel: (input: { invoiceId: number; reason: string }) => Promise<InvoiceDetail>;
     print: (invoiceId: number) => Promise<{ printed: boolean; failureReason?: string }>;
     savePdf: (invoiceId: number) => Promise<{ canceled: boolean; filePath: string | null }>;
+    exportCsv: (filter: SalesFilterInput) => Promise<{
+      canceled: boolean;
+      filePath: string | null;
+      rowCount: number;
+    }>;
   };
   settings: {
     getAll: () => Promise<Record<string, string>>;

@@ -36,8 +36,11 @@ const api = {
   invoices: {
     issue: (input: unknown) => ipcRenderer.invoke('invoices:issue', input),
     getById: (invoiceId: number) => ipcRenderer.invoke('invoices:getById', invoiceId),
+    listSales: (filter: unknown) => ipcRenderer.invoke('invoices:listSales', filter),
+    cancel: (input: { invoiceId: number; reason: string }) => ipcRenderer.invoke('invoices:cancel', input),
     print: (invoiceId: number) => ipcRenderer.invoke('invoices:print', invoiceId),
-    savePdf: (invoiceId: number) => ipcRenderer.invoke('invoices:savePdf', invoiceId)
+    savePdf: (invoiceId: number) => ipcRenderer.invoke('invoices:savePdf', invoiceId),
+    exportCsv: (filter: unknown) => ipcRenderer.invoke('invoices:exportCsv', filter)
   },
   settings: {
     getAll: () => ipcRenderer.invoke('settings:getAll'),

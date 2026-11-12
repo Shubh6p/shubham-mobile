@@ -3,7 +3,7 @@ import { upsertCustomer } from '../db/repositories/customers';
 import { getInvoiceById, type InvoiceDetail } from '../db/repositories/invoices';
 import { getAllSettings } from '../db/repositories/settings';
 import { calculateBillSummary } from '../lib/gst';
-import { issueInvoiceSchema } from '../lib/validators';
+import { cancelInvoiceSchema, issueInvoiceSchema } from '../lib/validators';
 
 export interface IssueInvoiceLineInput {
   productId: number;
@@ -313,3 +313,86 @@ export function issueInvoice(rawInput: IssueInvoiceInput, now: Date = new Date()
   }
   return detail;
 }
+
+export function cancelInvoice(rawInput: { invoiceId: number; reason: string }): InvoiceDetail {
+  const parsed = cancelInvoiceSchema.parse(rawInput);
+  const db = getDb();
+
+  const tx = db.transaction((): number => {
+    const existing = db
+      .prepare('SELECT id, status FROM invoices WHERE id = ?')
+      .get(parsed.invoiceId) as { id: number; status: 'active' | 'cancelled' } | undefined;
+
+    if (!existing) {
+      throw new Error('Invoice not found.');
+    }
+    if (existing.status === 'cancelled') {
+      throw new Error('This bill has already been cancelled.');
+    }
+
+    const timestamp = new Date().toISOString();
+
+    const updateInv = db
+      .prepare(
+        `
+        UPDATE invoices
+        SET status = 'cancelled', cancelled_reason = ?, updated_at = ?
+        WHERE id = ? AND status = 'active'
+        `
+      )
+      .run(parsed.reason, timestamp, parsed.invoiceId);
+
+    if (updateInv.changes !== 1) {
+      throw new Error('Failed to cancel invoice.');
+    }
+
+    const items = db
+      .prepare('SELECT id, product_id, stock_item_id, quantity FROM invoice_items WHERE invoice_id = ?')
+      .all(parsed.invoiceId) as Array<{
+      id: number;
+      product_id: number;
+      stock_item_id: number | null;
+      quantity: number;
+    }>;
+
+    const restoreUnitStmt = db.prepare(
+      `
+      UPDATE stock_items
+      SET status = 'in_stock', sold_invoice_id = NULL, updated_at = ?
+      WHERE id = ? AND sold_invoice_id = ?
+      `
+    );
+
+    const restoreQtyStmt = db.prepare(
+      `
+      UPDATE products
+      SET quantity = quantity + ?, updated_at = ?
+      WHERE id = ?
+      `
+    );
+
+    for (const item of items) {
+      if (item.stock_item_id !== null) {
+        const res = restoreUnitStmt.run(timestamp, item.stock_item_id, parsed.invoiceId);
+        if (res.changes !== 1) {
+          throw new Error('Could not restore sold unit back to inventory.');
+        }
+      } else {
+        const res = restoreQtyStmt.run(item.quantity, timestamp, item.product_id);
+        if (res.changes !== 1) {
+          throw new Error('Could not restore product quantity back to inventory.');
+        }
+      }
+    }
+
+    return parsed.invoiceId;
+  });
+
+  const cancelledId = tx.immediate();
+  const detail = getInvoiceById(cancelledId);
+  if (!detail) {
+    throw new Error('Failed to load cancelled invoice.');
+  }
+  return detail;
+}
+

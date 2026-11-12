@@ -14,6 +14,7 @@ interface ProductTableProps {
   onEditProduct: (product: ProductItem) => void;
   onEditStockItem: (item: StockItem, isPhone: boolean) => void;
   onRefresh: () => void;
+  onOpenInvoice?: (invoiceId: number) => void;
   highlightProductId?: number | null;
 }
 
@@ -24,6 +25,7 @@ export function ProductTable({
   onEditProduct,
   onEditStockItem,
   onRefresh,
+  onOpenInvoice,
   highlightProductId = null
 }: ProductTableProps) {
   const showToast = useToastStore((s) => s.showToast);
@@ -239,9 +241,19 @@ export function ProductTable({
                                       </td>
                                       <td className="px-4 py-2.5 text-slate-600">
                                         {unit.sold_invoice_no ? (
-                                          <span className="font-mono font-medium text-indigo-600">
-                                            {unit.sold_invoice_no}
-                                          </span>
+                                          unit.sold_invoice_id && onOpenInvoice ? (
+                                            <button
+                                              type="button"
+                                              onClick={() => onOpenInvoice(unit.sold_invoice_id!)}
+                                              className="font-mono font-medium text-indigo-600 hover:underline"
+                                            >
+                                              {unit.sold_invoice_no}
+                                            </button>
+                                          ) : (
+                                            <span className="font-mono font-medium text-indigo-600">
+                                              {unit.sold_invoice_no}
+                                            </span>
+                                          )
                                         ) : (
                                           '—'
                                         )}

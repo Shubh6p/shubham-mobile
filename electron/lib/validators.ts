@@ -194,4 +194,20 @@ export const issueInvoiceSchema = z.object({
   notes: z.string().trim().max(500).optional().default('')
 });
 
+export const cancelInvoiceSchema = z.object({
+  invoiceId: z.number().int().positive('Invalid invoice'),
+  reason: z.string().trim().min(3, 'Please provide a cancellation reason (at least 3 characters)').max(300)
+});
+
+export const salesFilterSchema = z.object({
+  fromDate: z.string().trim().optional().default(''),
+  toDate: z.string().trim().optional().default(''),
+  paymentMode: z.enum(['all', 'cash', 'upi', 'card', 'mixed']).optional().default('all'),
+  status: z.enum(['all', 'active', 'cancelled']).optional().default('all'),
+  search: z.string().trim().max(100).optional().default(''),
+  page: z.number().int().positive().optional().default(1),
+  pageSize: z.number().int().positive().max(200).optional().default(50)
+});
+
+
 

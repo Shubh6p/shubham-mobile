@@ -589,3 +589,4 @@ export function buildInvoiceHtml(
 </body>
 </html>`;
 }
+
