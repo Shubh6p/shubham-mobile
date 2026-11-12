@@ -120,7 +120,7 @@ export function RecoveryScreen({ status }: RecoveryScreenProps) {
                   type="button"
                   disabled={busy}
                   onClick={() => setConfirmRestorePath(latestBackup.filePath)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-teal-700 disabled:opacity-50"
                 >
                   <HardDriveDownload className="h-4 w-4" />
                   <span>Restore Latest Backup</span>
@@ -152,7 +152,7 @@ export function RecoveryScreen({ status }: RecoveryScreenProps) {
                       type="button"
                       disabled={busy}
                       onClick={() => setConfirmRestorePath(entry.filePath)}
-                      className="shrink-0 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                      className="shrink-0 rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-700 hover:bg-teal-100"
                     >
                       Restore
                     </button>

@@ -11,7 +11,7 @@ interface LayoutProps {
 
 export function Layout({ activeRoute, onSelectRoute, shopName, children }: LayoutProps) {
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-gradient-to-br from-slate-50 via-slate-50 to-indigo-50/40 text-slate-900">
+    <div className="flex h-screen w-screen overflow-hidden bg-gradient-to-br from-slate-50 via-slate-50 to-teal-50/40 text-slate-900">
       <Sidebar activeRoute={activeRoute} onSelect={onSelectRoute} shopName={shopName} />
       <main className="flex-1 overflow-y-auto p-6">
         <div key={activeRoute} className="animate-page-enter mx-auto max-w-[1440px]">

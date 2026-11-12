@@ -105,7 +105,7 @@ export function EditStockItemModal({ open, item, isPhone, onClose, onUpdated }: 
                 maxLength={15}
                 value={imei1}
                 onChange={(e) => setImei1(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-500 focus:outline-none"
               />
             </div>
             <div>
@@ -115,7 +115,7 @@ export function EditStockItemModal({ open, item, isPhone, onClose, onUpdated }: 
                 maxLength={15}
                 value={imei2}
                 onChange={(e) => setImei2(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-500 focus:outline-none"
               />
             </div>
           </>
@@ -126,7 +126,7 @@ export function EditStockItemModal({ open, item, isPhone, onClose, onUpdated }: 
               type="text"
               value={serialNo}
               onChange={(e) => setSerialNo(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-500 focus:outline-none"
             />
           </div>
         )}
@@ -142,7 +142,7 @@ export function EditStockItemModal({ open, item, isPhone, onClose, onUpdated }: 
           <button
             type="submit"
             disabled={saving}
-            className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+            className="rounded-xl bg-teal-600 px-5 py-2 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50"
           >
             {saving ? 'Saving...' : 'Update'}
           </button>

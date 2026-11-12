@@ -280,7 +280,7 @@ export function BillingPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-600">
             <Receipt className="h-5 w-5" />
           </div>
           <div>
@@ -353,7 +353,7 @@ export function BillingPage() {
                   setSearchOpen(true);
                 }}
                 placeholder="Search product, IMEI or S/N (F2)..."
-                className="w-full rounded-2xl border border-slate-300 bg-white py-3 pr-10 pl-10 text-sm text-slate-900 shadow-xs focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-2xl border border-slate-300 bg-white py-3 pr-10 pl-10 text-sm text-slate-900 shadow-xs focus:border-teal-500 focus:outline-none"
               />
               {searchQuery && (
                 <button
@@ -378,7 +378,7 @@ export function BillingPage() {
                     setSearchOpen(false);
                     setShowAddProductModal(true);
                   }}
-                  className="flex w-full items-center gap-2.5 border-b border-slate-200 bg-indigo-50/70 px-4 py-3 text-left text-sm font-semibold text-indigo-700 hover:bg-indigo-100"
+                  className="flex w-full items-center gap-2.5 border-b border-slate-200 bg-teal-50/70 px-4 py-3 text-left text-sm font-semibold text-teal-700 hover:bg-teal-100"
                 >
                   <Plus className="h-4 w-4" />
                   <span>+ Add new product</span>
@@ -489,7 +489,7 @@ export function BillingPage() {
                                   const qty = Number.parseInt(e.target.value, 10);
                                   if (Number.isFinite(qty)) updateLineQuantity(line.lineId, qty);
                                 }}
-                                className="w-16 rounded-lg border border-slate-300 px-2 py-1 text-center text-sm focus:border-indigo-500 focus:outline-none"
+                                className="w-16 rounded-lg border border-slate-300 px-2 py-1 text-center text-sm focus:border-teal-500 focus:outline-none"
                               />
                             )}
                           </td>
@@ -500,7 +500,7 @@ export function BillingPage() {
                               inputMode="decimal"
                               value={line.priceText}
                               onChange={(e) => handlePriceInputChange(line.lineId, e.target.value)}
-                              className="w-28 rounded-lg border border-slate-300 px-2.5 py-1 text-right font-mono text-sm focus:border-indigo-500 focus:outline-none"
+                              className="w-28 rounded-lg border border-slate-300 px-2.5 py-1 text-right font-mono text-sm focus:border-teal-500 focus:outline-none"
                             />
                           </td>
 
@@ -510,7 +510,7 @@ export function BillingPage() {
                               onChange={(e) =>
                                 updateLineTaxPercent(line.lineId, Number.parseFloat(e.target.value))
                               }
-                              className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-medium focus:border-indigo-500 focus:outline-none"
+                              className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-medium focus:border-teal-500 focus:outline-none"
                             >
                               {GST_RATE_OPTIONS.map((r) => (
                                 <option key={r} value={r}>
@@ -603,7 +603,7 @@ export function BillingPage() {
 
               <div className="flex items-baseline justify-between border-t border-slate-200 pt-3">
                 <dt className="text-base font-semibold text-slate-900">Grand Total</dt>
-                <dd className="font-mono text-2xl font-bold text-indigo-600">
+                <dd className="font-mono text-2xl font-bold text-teal-600">
                   {formatInr(billSummary.grandTotalPaise)}
                 </dd>
               </div>
@@ -666,7 +666,7 @@ export function BillingPage() {
                       onClick={() => setPaymentMode(mode)}
                       className={`rounded-xl border px-2 py-2 text-xs font-semibold uppercase transition-colors ${
                         paymentMode === mode
-                          ? 'border-indigo-600 bg-indigo-600 text-white'
+                          ? 'border-teal-600 bg-teal-600 text-white'
                           : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                       }`}
                     >
@@ -683,7 +683,7 @@ export function BillingPage() {
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Optional reference or remarks"
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -709,7 +709,7 @@ export function BillingPage() {
             type="button"
             disabled={issuing}
             onClick={() => void handleIssueBill(false)}
-            className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-5 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-5 py-2.5 text-sm font-semibold text-teal-700 hover:bg-teal-100 disabled:opacity-60"
           >
             <Save className="h-4 w-4" />
             <span>{issuing ? 'Saving...' : 'Save Bill'}</span>
@@ -719,7 +719,7 @@ export function BillingPage() {
             type="button"
             disabled={issuing}
             onClick={() => void handleIssueBill(true)}
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-teal-700 disabled:opacity-60"
           >
             <Printer className="h-4 w-4" />
             <span>{issuing ? 'Saving...' : 'Save & Print'}</span>

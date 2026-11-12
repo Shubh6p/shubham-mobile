@@ -240,7 +240,7 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
                 setHighlightProductId(null);
               }}
               className={`font-medium transition-colors ${
-                selectedCategory ? 'text-indigo-600 hover:underline' : 'text-slate-900'
+                selectedCategory ? 'text-teal-600 hover:underline' : 'text-slate-900'
               }`}
             >
               Inventory
@@ -255,7 +255,7 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
                     setHighlightProductId(null);
                   }}
                   className={`font-medium transition-colors ${
-                    selectedBrand ? 'text-indigo-600 hover:underline' : 'text-slate-900'
+                    selectedBrand ? 'text-teal-600 hover:underline' : 'text-slate-900'
                   }`}
                 >
                   {selectedCategory.name}
@@ -287,7 +287,7 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search products, IMEI, or S/N..."
-            className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-9 pl-10 text-sm text-slate-900 shadow-xs focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-9 pl-10 text-sm text-slate-900 shadow-xs focus:border-teal-500 focus:outline-none"
           />
           {searchQuery && (
             <button
@@ -362,10 +362,10 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
                     setSelectedCategoryId(cat.id);
                   }
                 }}
-                className="group relative flex cursor-pointer items-center justify-between rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-lg"
+                className="group relative flex cursor-pointer items-center justify-between rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-teal-300 hover:shadow-lg"
               >
                 <div className="flex items-center gap-4">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 transition-all duration-200 group-hover:scale-105 group-hover:bg-gradient-to-br group-hover:from-indigo-600 group-hover:to-violet-600 group-hover:text-white group-hover:shadow-md">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-teal-50 text-teal-600 transition-all duration-200 group-hover:scale-105 group-hover:bg-gradient-to-br group-hover:from-teal-600 group-hover:to-emerald-600 group-hover:text-white group-hover:shadow-md">
                     <Icon className="h-6 w-6" />
                   </div>
                   <div>
@@ -401,7 +401,7 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
           <button
             type="button"
             onClick={() => setShowAddCategory(true)}
-            className="flex items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-6 text-sm font-semibold text-slate-600 transition-colors hover:border-indigo-400 hover:bg-indigo-50/40 hover:text-indigo-700"
+            className="flex items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-6 text-sm font-semibold text-slate-600 transition-colors hover:border-teal-400 hover:bg-teal-50/40 hover:text-teal-700"
           >
             <FolderPlus className="h-5 w-5" />
             <span>+ Add New Category</span>
@@ -439,11 +439,11 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
                     setSelectedBrandId(brand.id);
                   }
                 }}
-                className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-lg"
+                className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-teal-300 hover:shadow-lg"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 transition-all duration-200 group-hover:scale-105 group-hover:bg-gradient-to-br group-hover:from-indigo-600 group-hover:to-violet-600 group-hover:text-white group-hover:shadow-sm">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 text-teal-600 transition-all duration-200 group-hover:scale-105 group-hover:bg-gradient-to-br group-hover:from-teal-600 group-hover:to-emerald-600 group-hover:text-white group-hover:shadow-sm">
                       <Tag className="h-4 w-4" />
                     </div>
                     <span className="font-semibold text-slate-900">{brand.name}</span>
@@ -469,7 +469,7 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
             <button
               type="button"
               onClick={() => setShowAddBrand(true)}
-              className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-5 text-sm font-semibold text-slate-600 transition-colors hover:border-indigo-400 hover:bg-indigo-50/40 hover:text-indigo-700"
+              className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-5 text-sm font-semibold text-slate-600 transition-colors hover:border-teal-400 hover:bg-teal-50/40 hover:text-teal-700"
             >
               <Plus className="h-5 w-5" />
               <span>+ Add Brand</span>
@@ -501,7 +501,7 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
             <button
               type="button"
               onClick={() => openAddProductModal(null)}
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-xs hover:bg-indigo-700"
+              className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white shadow-xs hover:bg-teal-700"
             >
               <Plus className="h-4 w-4" />
               <span>{selectedCategory.type === 'phone' ? '+ Add Phone' : '+ Add New'}</span>
@@ -514,7 +514,7 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
             </div>
           ) : products.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-teal-600">
                 {selectedCategory.type === 'phone' ? (
                   <Smartphone className="h-6 w-6" />
                 ) : (
@@ -534,7 +534,7 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
               <button
                 type="button"
                 onClick={() => openAddProductModal(null)}
-                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-sm font-medium text-white hover:bg-teal-700"
               >
                 <Plus className="h-4 w-4" />
                 <span>{selectedCategory.type === 'phone' ? 'Add First Phone' : 'Add First Item'}</span>

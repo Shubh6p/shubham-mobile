@@ -72,7 +72,7 @@ export function AddCategoryModal({ open, onClose, onCreated }: AddCategoryModalP
             type="text"
             placeholder="e.g. Earbuds, Tempered Glass"
             {...register('name')}
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
           />
           {errors.name && <p className="mt-1 text-xs text-rose-600">{errors.name.message}</p>}
         </div>
@@ -81,7 +81,7 @@ export function AddCategoryModal({ open, onClose, onCreated }: AddCategoryModalP
           <label className="mb-1 block text-xs font-medium text-slate-700">Type</label>
           <select
             {...register('type')}
-            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
           >
             <option value="accessory">Accessory-style</option>
             <option value="other">Other</option>
@@ -92,7 +92,7 @@ export function AddCategoryModal({ open, onClose, onCreated }: AddCategoryModalP
           <input
             type="checkbox"
             {...register('hasBrands')}
-            className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
           />
           <span>Has brands (follows Brand → Model flow)</span>
         </label>
@@ -108,7 +108,7 @@ export function AddCategoryModal({ open, onClose, onCreated }: AddCategoryModalP
           <button
             type="submit"
             disabled={isSubmitting}
-            className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+            className="rounded-xl bg-teal-600 px-5 py-2 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50"
           >
             {isSubmitting ? 'Saving...' : 'Create Category'}
           </button>

@@ -122,7 +122,7 @@ export function EditProductModal({ open, product, onClose, onUpdated }: EditProd
             <input
               type="text"
               {...register('name')}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
             />
             {errors.name && <p className="mt-1 text-xs text-rose-600">{errors.name.message}</p>}
           </div>
@@ -132,7 +132,7 @@ export function EditProductModal({ open, product, onClose, onUpdated }: EditProd
             <input
               type="text"
               {...register('colour')}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
             />
           </div>
         </div>
@@ -144,7 +144,7 @@ export function EditProductModal({ open, product, onClose, onUpdated }: EditProd
               <input
                 type="text"
                 {...register('ram')}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
               />
             </div>
             <div>
@@ -152,7 +152,7 @@ export function EditProductModal({ open, product, onClose, onUpdated }: EditProd
               <input
                 type="text"
                 {...register('storage')}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
               />
             </div>
           </div>
@@ -165,7 +165,7 @@ export function EditProductModal({ open, product, onClose, onUpdated }: EditProd
               type="text"
               inputMode="decimal"
               {...register('priceRupees')}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
             />
             {errors.priceRupees && <p className="mt-1 text-xs text-rose-600">{errors.priceRupees.message}</p>}
           </div>
@@ -174,7 +174,7 @@ export function EditProductModal({ open, product, onClose, onUpdated }: EditProd
             <label className="mb-1 block text-xs font-medium text-slate-700">Default GST %</label>
             <select
               {...register('taxPercent', { valueAsNumber: true })}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
             >
               {TAX_OPTIONS.map((rate) => (
                 <option key={rate} value={rate}>
@@ -190,7 +190,7 @@ export function EditProductModal({ open, product, onClose, onUpdated }: EditProd
               type="number"
               min={0}
               {...register('lowStockLimit', { valueAsNumber: true })}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
             />
           </div>
         </div>
@@ -206,7 +206,7 @@ export function EditProductModal({ open, product, onClose, onUpdated }: EditProd
           <button
             type="submit"
             disabled={isSubmitting}
-            className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+            className="rounded-xl bg-teal-600 px-5 py-2 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50"
           >
             {isSubmitting ? 'Saving...' : 'Save Changes'}
           </button>

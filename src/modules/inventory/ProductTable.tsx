@@ -141,7 +141,7 @@ export function ProductTable({
                 <Fragment key={product.id}>
                   <tr
                     className={`transition-colors hover:bg-slate-50/80 ${
-                      highlightProductId === product.id ? 'bg-indigo-50/50' : ''
+                      highlightProductId === product.id ? 'bg-teal-50/50' : ''
                     }`}
                   >
                     <td className="px-3 py-3.5">
@@ -160,7 +160,7 @@ export function ProductTable({
                       <button
                         type="button"
                         onClick={() => void toggleExpand(product)}
-                        className={`text-left ${isUnit ? 'hover:text-indigo-600' : 'cursor-default'}`}
+                        className={`text-left ${isUnit ? 'hover:text-teal-600' : 'cursor-default'}`}
                       >
                         {product.name}
                       </button>
@@ -183,7 +183,7 @@ export function ProductTable({
                           type="button"
                           onClick={() => onAddStockToProduct(product)}
                           title={isUnit ? 'Add unit (IMEI / S/N)' : 'Add quantity'}
-                          className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+                          className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-700 hover:bg-teal-100"
                         >
                           <Plus className="h-3.5 w-3.5" />
                           <span>{isUnit ? 'Unit' : 'Stock'}</span>
@@ -269,12 +269,12 @@ export function ProductTable({
                                             <button
                                               type="button"
                                               onClick={() => onOpenInvoice(unit.sold_invoice_id!)}
-                                              className="font-mono font-medium text-indigo-600 hover:underline"
+                                              className="font-mono font-medium text-teal-600 hover:underline"
                                             >
                                               {unit.sold_invoice_no}
                                             </button>
                                           ) : (
-                                            <span className="font-mono font-medium text-indigo-600">
+                                            <span className="font-mono font-medium text-teal-600">
                                               {unit.sold_invoice_no}
                                             </span>
                                           )

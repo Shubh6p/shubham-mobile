@@ -89,7 +89,7 @@ export function DistrictAutocomplete({
         onKeyDown={handleKeyDown}
         placeholder="Type district (e.g. Madhubani)"
         autoComplete="off"
-        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
       />
       {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
 
@@ -108,7 +108,7 @@ export function DistrictAutocomplete({
                 }}
                 onMouseEnter={() => setActiveIndex(idx)}
                 className={`flex w-full items-center justify-between px-3.5 py-2 text-left text-sm ${
-                  idx === activeIndex ? 'bg-indigo-50 text-indigo-700' : 'text-slate-800 hover:bg-slate-50'
+                  idx === activeIndex ? 'bg-teal-50 text-teal-700' : 'text-slate-800 hover:bg-slate-50'
                 }`}
               >
                 <span className="font-medium">{item.district}</span>

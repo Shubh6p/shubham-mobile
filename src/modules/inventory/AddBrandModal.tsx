@@ -68,7 +68,7 @@ export function AddBrandModal({ open, categoryId, categoryName, onClose, onCreat
             type="text"
             placeholder="e.g. Nothing, Google Pixel"
             {...register('name')}
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
           />
           {errors.name && <p className="mt-1 text-xs text-rose-600">{errors.name.message}</p>}
         </div>
@@ -84,7 +84,7 @@ export function AddBrandModal({ open, categoryId, categoryName, onClose, onCreat
           <button
             type="submit"
             disabled={isSubmitting}
-            className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+            className="rounded-xl bg-teal-600 px-5 py-2 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50"
           >
             {isSubmitting ? 'Saving...' : 'Add Brand'}
           </button>

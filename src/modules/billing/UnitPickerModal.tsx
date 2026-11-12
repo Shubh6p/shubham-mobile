@@ -47,7 +47,7 @@ export function UnitPickerModal({ open, product, units, onClose, onSelectUnit }:
           onChange={(e) => setFilter(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder="Filter by IMEI or S/N (scan or type)..."
-          className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-indigo-500 focus:outline-none"
+          className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-500 focus:outline-none"
         />
 
         {filtered.length === 0 ? (
@@ -62,10 +62,10 @@ export function UnitPickerModal({ open, product, units, onClose, onSelectUnit }:
                     onSelectUnit(unit);
                     onClose();
                   }}
-                  className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-indigo-50"
+                  className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-teal-50"
                 >
                   <div className="flex items-center gap-2.5">
-                    <Smartphone className="h-4 w-4 text-indigo-600" />
+                    <Smartphone className="h-4 w-4 text-teal-600" />
                     <div>
                       <p className="font-mono text-sm font-medium text-slate-900">
                         {unit.imei1 ?? unit.serial_no}
@@ -75,7 +75,7 @@ export function UnitPickerModal({ open, product, units, onClose, onSelectUnit }:
                       )}
                     </div>
                   </div>
-                  <span className="rounded-lg bg-indigo-100 px-2.5 py-1 text-xs font-semibold text-indigo-700">
+                  <span className="rounded-lg bg-teal-100 px-2.5 py-1 text-xs font-semibold text-teal-700">
                     Select
                   </span>
                 </button>

@@ -198,7 +198,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-50 text-teal-600">
             <Settings className="h-5 w-5" />
           </div>
           <div>
@@ -221,7 +221,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
           {/* Shop Profile */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
             <div className="mb-5 flex items-center gap-2 border-b border-slate-100 pb-3">
-              <Building2 className="h-4 w-4 text-indigo-600" />
+              <Building2 className="h-4 w-4 text-teal-600" />
               <h2 className="text-base font-semibold text-slate-900">Shop Profile</h2>
             </div>
 
@@ -266,7 +266,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
                   <input
                     type="text"
                     {...register('shop_name')}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
                   />
                   {errors.shop_name && <p className="mt-1 text-xs text-rose-600">{errors.shop_name.message}</p>}
                 </div>
@@ -277,7 +277,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
                     type="text"
                     maxLength={10}
                     {...register('shop_phone')}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-indigo-500 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-500 focus:outline-none"
                   />
                   {errors.shop_phone && <p className="mt-1 text-xs text-rose-600">{errors.shop_phone.message}</p>}
                 </div>
@@ -290,7 +290,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
                     type="text"
                     maxLength={15}
                     {...register('gstin')}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm uppercase focus:border-indigo-500 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm uppercase focus:border-teal-500 focus:outline-none"
                   />
                   {errors.gstin && <p className="mt-1 text-xs text-rose-600">{errors.gstin.message}</p>}
                 </div>
@@ -299,7 +299,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
                   <label className="mb-1 block text-xs font-medium text-slate-700">Shop State * (Drives CGST/SGST vs IGST)</label>
                   <select
                     {...register('shop_state')}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
                   >
                     {INDIAN_STATES.map((st) => (
                       <option key={st} value={st}>
@@ -316,7 +316,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
                 <textarea
                   rows={3}
                   {...register('shop_address')}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
                 />
                 {errors.shop_address && <p className="mt-1 text-xs text-rose-600">{errors.shop_address.message}</p>}
               </div>
@@ -326,7 +326,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
           {/* Billing & Inventory Defaults */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
             <div className="mb-5 flex items-center gap-2 border-b border-slate-100 pb-3">
-              <FileCheck2 className="h-4 w-4 text-indigo-600" />
+              <FileCheck2 className="h-4 w-4 text-teal-600" />
               <h2 className="text-base font-semibold text-slate-900">Billing &amp; Inventory Defaults</h2>
             </div>
 
@@ -337,7 +337,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
                   type="text"
                   maxLength={15}
                   {...register('invoice_prefix')}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm uppercase focus:border-indigo-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm uppercase focus:border-teal-500 focus:outline-none"
                 />
                 {errors.invoice_prefix && (
                   <p className="mt-1 text-xs text-rose-600">{errors.invoice_prefix.message}</p>
@@ -348,7 +348,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
                 <label className="mb-1 block text-xs font-medium text-slate-700">Default GST %</label>
                 <select
                   {...register('default_tax_percent', { valueAsNumber: true })}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
                 >
                   {TAX_OPTIONS.map((rate) => (
                     <option key={rate} value={rate}>
@@ -362,7 +362,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
                 <label className="mb-1 block text-xs font-medium text-slate-700">Default Payment</label>
                 <select
                   {...register('default_payment_mode')}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
                 >
                   <option value="cash">Cash</option>
                   <option value="upi">UPI</option>
@@ -378,7 +378,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
                   min={0}
                   max={999}
                   {...register('low_stock_default', { valueAsNumber: true })}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
                 />
                 {errors.low_stock_default && (
                   <p className="mt-1 text-xs text-rose-600">{errors.low_stock_default.message}</p>
@@ -392,7 +392,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
                 <textarea
                   rows={3}
                   {...register('terms_text')}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
                 />
               </div>
 
@@ -401,7 +401,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
                 <textarea
                   rows={3}
                   {...register('bill_footer_note')}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -411,7 +411,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-medium text-white shadow-xs hover:bg-teal-700 disabled:opacity-50"
               >
                 <Save className="h-4 w-4" />
                 <span>{isSubmitting ? 'Saving...' : 'Save Settings'}</span>
@@ -492,7 +492,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
                         setBackingUp(false);
                       }
                     }}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-60"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-teal-700 disabled:opacity-60"
                   >
                     <HardDriveUpload className="h-4 w-4" />
                     <span>{backingUp ? 'Backing up...' : 'Backup Now'}</span>
@@ -546,7 +546,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
           {appInfo && (
             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
               <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-800">
-                <Database className="h-4 w-4 text-indigo-600" />
+                <Database className="h-4 w-4 text-teal-600" />
                 <span>About &amp; Data Folder</span>
               </div>
               <dl className="space-y-3 text-xs">

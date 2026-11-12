@@ -112,7 +112,7 @@ export function InvoicesPage({ externalInvoiceId, onClearExternalInvoice }: Invo
               setPage(1);
             }}
             placeholder="Search invoice #, customer name, phone, or IMEI..."
-            className="w-full rounded-xl border border-slate-300 bg-white py-2 pr-9 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-xl border border-slate-300 bg-white py-2 pr-9 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:outline-none"
           />
           {search && (
             <button
@@ -139,7 +139,7 @@ export function InvoicesPage({ externalInvoiceId, onClearExternalInvoice }: Invo
               setPage(1);
             }}
             aria-label="From date"
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
           />
           <span className="text-xs text-slate-400">to</span>
           <input
@@ -150,7 +150,7 @@ export function InvoicesPage({ externalInvoiceId, onClearExternalInvoice }: Invo
               setPage(1);
             }}
             aria-label="To date"
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
           />
           {hasDateFilter && (
             <button
@@ -174,7 +174,7 @@ export function InvoicesPage({ externalInvoiceId, onClearExternalInvoice }: Invo
               setStatus(e.target.value as 'all' | 'active' | 'cancelled');
               setPage(1);
             }}
-            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
           >
             <option value="all">All Status</option>
             <option value="active">Active</option>
@@ -216,9 +216,9 @@ export function InvoicesPage({ externalInvoiceId, onClearExternalInvoice }: Invo
                   <tr
                     key={row.id}
                     onClick={() => void openInvoiceDetail(row.id)}
-                    className="cursor-pointer transition-colors hover:bg-indigo-50/40"
+                    className="cursor-pointer transition-colors hover:bg-teal-50/40"
                   >
-                    <td className="px-4 py-3 font-mono text-xs font-semibold text-indigo-700">
+                    <td className="px-4 py-3 font-mono text-xs font-semibold text-teal-700">
                       {row.invoice_no}
                     </td>
                     <td className="px-4 py-3 text-slate-600">

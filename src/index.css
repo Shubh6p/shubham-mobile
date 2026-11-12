@@ -62,14 +62,30 @@
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     font-family: "Inter", system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 
+  input,
+  select,
+  textarea {
+    transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+  }
+
+  input:focus,
+  select:focus,
+  textarea:focus {
+    box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
+  }
+
   button:not(:disabled) {
     transition-property: color, background-color, border-color, box-shadow, transform, opacity;
-    transition-duration: 150ms;
+    transition-duration: 160ms;
     transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 

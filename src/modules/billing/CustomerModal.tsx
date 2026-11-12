@@ -168,7 +168,7 @@ export function CustomerModal({
               inputMode="numeric"
               placeholder="e.g. 8434453673"
               {...register('phone')}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-500 focus:outline-none"
             />
             {errors.phone && <p className="mt-1 text-xs text-rose-600">{errors.phone.message}</p>}
           </div>
@@ -179,16 +179,16 @@ export function CustomerModal({
               type="text"
               placeholder="e.g. BRAHMADEV YADAV"
               {...register('name')}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
             />
             {errors.name && <p className="mt-1 text-xs text-rose-600">{errors.name.message}</p>}
           </div>
         </div>
 
         {returningCustomer && (
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3">
-            <div className="flex items-center gap-2.5 text-sm text-indigo-900">
-              <UserCheck className="h-4 w-4 shrink-0 text-indigo-600" />
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3">
+            <div className="flex items-center gap-2.5 text-sm text-teal-900">
+              <UserCheck className="h-4 w-4 shrink-0 text-teal-600" />
               <span>
                 Returning customer: <strong>{returningCustomer.name}</strong>
               </span>
@@ -196,7 +196,7 @@ export function CustomerModal({
             <button
               type="button"
               onClick={applyReturningCustomer}
-              className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+              className="shrink-0 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700"
             >
               Auto-fill
             </button>
@@ -209,7 +209,7 @@ export function CustomerModal({
             type="text"
             placeholder="e.g. Kundal Madhiya, Harlakhi"
             {...register('village')}
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
           />
         </div>
 
@@ -245,7 +245,7 @@ export function CustomerModal({
             ) : (
               <select
                 {...register('state')}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
               >
                 <option value="">Select state</option>
                 {INDIAN_STATES.map((st) => (
@@ -266,7 +266,7 @@ export function CustomerModal({
             inputMode="numeric"
             placeholder="e.g. 847240"
             {...register('pincode')}
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-500 focus:outline-none"
           />
           {errors.pincode && <p className="mt-1 text-xs text-rose-600">{errors.pincode.message}</p>}
         </div>
@@ -282,7 +282,7 @@ export function CustomerModal({
           <button
             type="submit"
             disabled={isSubmitting}
-            className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+            className="rounded-xl bg-teal-600 px-5 py-2 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50"
           >
             {isSubmitting ? 'Saving...' : 'Confirm Customer'}
           </button>

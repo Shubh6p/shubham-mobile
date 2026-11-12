@@ -18,7 +18,7 @@ export function ToastContainer() {
           : isError
             ? 'border-rose-200 bg-rose-50 text-rose-900'
             : 'border-slate-200 bg-white text-slate-900';
-        const iconClass = isSuccess ? 'text-emerald-600' : isError ? 'text-rose-600' : 'text-indigo-600';
+        const iconClass = isSuccess ? 'text-emerald-600' : isError ? 'text-rose-600' : 'text-teal-600';
 
         const handleAction = async () => {
           if (!toast.onAction || busyId === toast.id) return;

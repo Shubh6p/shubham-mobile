@@ -271,7 +271,7 @@ export function ProductForm({
             <select
               disabled={lockCategoryAndBrand || Boolean(initialProduct)}
               {...register('categoryId', { valueAsNumber: true })}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none disabled:bg-slate-100"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none disabled:bg-slate-100"
             >
               {categories.map((cat) => (
                 <option key={cat.id} value={cat.id}>
@@ -292,7 +292,7 @@ export function ProductForm({
                   const raw = e.target.value;
                   setValue('brandId', raw === '' ? null : Number(raw), { shouldValidate: true });
                 }}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none disabled:bg-slate-100"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none disabled:bg-slate-100"
               >
                 <option value="">Select brand</option>
                 {brands.map((b) => (
@@ -315,7 +315,7 @@ export function ProductForm({
               type="text"
               placeholder={isPhoneType ? 'e.g. Realme Narzo 60' : 'e.g. 33W SuperVOOC Charger'}
               {...register('name')}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
             />
             {errors.name && <p className="mt-1 text-xs text-rose-600">{errors.name.message}</p>}
           </div>
@@ -328,7 +328,7 @@ export function ProductForm({
               type="text"
               placeholder="e.g. Dark Purple"
               {...register('colour')}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
             />
             {errors.colour && <p className="mt-1 text-xs text-rose-600">{errors.colour.message}</p>}
           </div>
@@ -343,7 +343,7 @@ export function ProductForm({
                 list="ram-presets"
                 placeholder="e.g. 8 GB"
                 {...register('ram')}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
               />
               <datalist id="ram-presets">
                 {RAM_OPTIONS.map((opt) => (
@@ -358,7 +358,7 @@ export function ProductForm({
                 list="storage-presets"
                 placeholder="e.g. 128 GB"
                 {...register('storage')}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
               />
               <datalist id="storage-presets">
                 {STORAGE_OPTIONS.map((opt) => (
@@ -379,7 +379,7 @@ export function ProductForm({
               inputMode="decimal"
               placeholder="e.g. 12999"
               {...register('priceRupees')}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
             />
             {errors.priceRupees && <p className="mt-1 text-xs text-rose-600">{errors.priceRupees.message}</p>}
           </div>
@@ -388,7 +388,7 @@ export function ProductForm({
             <label className="mb-1 block text-xs font-medium text-slate-700">Default GST % *</label>
             <select
               {...register('taxPercent', { valueAsNumber: true })}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
             >
               {TAX_OPTIONS.map((rate) => (
                 <option key={rate} value={rate}>
@@ -408,7 +408,7 @@ export function ProductForm({
                 maxLength={15}
                 placeholder="Scan or type 15-digit IMEI"
                 {...register('imei1')}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
               />
               {errors.imei1 && <p className="mt-1 text-xs text-rose-600">{errors.imei1.message}</p>}
             </div>
@@ -419,7 +419,7 @@ export function ProductForm({
                 maxLength={15}
                 placeholder="Optional dual-SIM IMEI"
                 {...register('imei2')}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
               />
               {errors.imei2 && <p className="mt-1 text-xs text-rose-600">{errors.imei2.message}</p>}
             </div>
@@ -431,7 +431,7 @@ export function ProductForm({
                 type="checkbox"
                 disabled={Boolean(initialProduct)}
                 {...register('trackBySerial')}
-                className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
               />
               <span>Track each item by serial number</span>
             </label>
@@ -443,7 +443,7 @@ export function ProductForm({
                   type="text"
                   placeholder="Scan or type serial number"
                   {...register('serialNo')}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
                 />
                 {errors.serialNo && <p className="mt-1 text-xs text-rose-600">{errors.serialNo.message}</p>}
               </div>
@@ -454,7 +454,7 @@ export function ProductForm({
                   type="number"
                   min={1}
                   {...register('quantity')}
-                  className="w-36 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  className="w-36 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
                 />
                 {errors.quantity && <p className="mt-1 text-xs text-rose-600">{errors.quantity.message}</p>}
               </div>
@@ -477,7 +477,7 @@ export function ProductForm({
               type="button"
               disabled={submitting}
               onClick={handleSubmit((vals) => submitWithMode(vals, true))}
-              className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+              className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-2 text-sm font-medium text-teal-700 hover:bg-teal-100 disabled:opacity-50"
             >
               Save &amp; Add Another
             </button>
@@ -486,7 +486,7 @@ export function ProductForm({
           <button
             type="submit"
             disabled={submitting}
-            className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-medium text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50"
+            className="rounded-xl bg-teal-600 px-5 py-2 text-sm font-medium text-white shadow-xs hover:bg-teal-700 disabled:opacity-50"
           >
             {submitting ? 'Saving...' : 'Save'}
           </button>

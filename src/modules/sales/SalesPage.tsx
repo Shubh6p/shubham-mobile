@@ -177,7 +177,7 @@ export function SalesPage({ initialInvoiceId = null, onInitialInvoiceHandled }: 
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-600">
             <FileText className="h-5 w-5" />
           </div>
           <div>
@@ -221,7 +221,7 @@ export function SalesPage({ initialInvoiceId = null, onInitialInvoiceHandled }: 
               }}
               className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 datePreset === preset.id
-                  ? 'bg-indigo-600 text-white'
+                  ? 'bg-teal-600 text-white'
                   : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
@@ -239,7 +239,7 @@ export function SalesPage({ initialInvoiceId = null, onInitialInvoiceHandled }: 
                   setCustomFromDate(e.target.value);
                   setPage(1);
                 }}
-                className="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
+                className="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs focus:border-teal-500 focus:outline-none"
               />
               <label className="text-xs font-medium text-slate-500">To</label>
               <input
@@ -249,7 +249,7 @@ export function SalesPage({ initialInvoiceId = null, onInitialInvoiceHandled }: 
                   setCustomToDate(e.target.value);
                   setPage(1);
                 }}
-                className="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
+                className="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs focus:border-teal-500 focus:outline-none"
               />
             </div>
           )}
@@ -263,7 +263,7 @@ export function SalesPage({ initialInvoiceId = null, onInitialInvoiceHandled }: 
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search customer name, phone, invoice no, or IMEI / S/N..."
-              className="w-full rounded-xl border border-slate-300 py-2 pr-8 pl-9 text-sm focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 py-2 pr-8 pl-9 text-sm focus:border-teal-500 focus:outline-none"
             />
             {searchInput && (
               <button
@@ -283,7 +283,7 @@ export function SalesPage({ initialInvoiceId = null, onInitialInvoiceHandled }: 
                 setPaymentMode(e.target.value as typeof paymentMode);
                 setPage(1);
               }}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
             >
               <option value="all">All Payment Modes</option>
               <option value="cash">Cash</option>
@@ -300,7 +300,7 @@ export function SalesPage({ initialInvoiceId = null, onInitialInvoiceHandled }: 
                 setStatusFilter(e.target.value as typeof statusFilter);
                 setPage(1);
               }}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
             >
               <option value="all">All Statuses</option>
               <option value="active">Active Only</option>
@@ -315,7 +315,7 @@ export function SalesPage({ initialInvoiceId = null, onInitialInvoiceHandled }: 
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
             <span>Total Sales</span>
-            <IndianRupee className="h-4 w-4 text-indigo-500" />
+            <IndianRupee className="h-4 w-4 text-teal-500" />
           </div>
           <p className="mt-2 text-xl font-bold text-slate-900">{formatInr(summary.totalSalesPaise)}</p>
           <p className="mt-0.5 text-[11px] text-slate-400">Active bills in range</p>
@@ -342,7 +342,7 @@ export function SalesPage({ initialInvoiceId = null, onInitialInvoiceHandled }: 
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
             <span>Phones Sold</span>
-            <Smartphone className="h-4 w-4 text-indigo-500" />
+            <Smartphone className="h-4 w-4 text-teal-500" />
           </div>
           <p className="mt-2 text-xl font-bold text-slate-900">{summary.phonesSold}</p>
           <p className="mt-0.5 text-[11px] text-slate-400">Mobile Phone units</p>
@@ -368,7 +368,7 @@ export function SalesPage({ initialInvoiceId = null, onInitialInvoiceHandled }: 
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <BarChart3 className="h-4 w-4 text-indigo-600" />
+            <BarChart3 className="h-4 w-4 text-teal-600" />
             <h2 className="text-sm font-semibold text-slate-800">Daily Sales</h2>
           </div>
           <span className="text-xs text-slate-500">
@@ -398,7 +398,7 @@ export function SalesPage({ initialInvoiceId = null, onInitialInvoiceHandled }: 
                   <div className="flex h-24 w-full max-w-12 items-end justify-center rounded-t-lg bg-slate-100">
                     <div
                       style={{ height: `${heightPct}%` }}
-                      className="w-full rounded-t-lg bg-indigo-500 transition-all hover:bg-indigo-600"
+                      className="w-full rounded-t-lg bg-teal-500 transition-all hover:bg-teal-600"
                     />
                   </div>
                   <span className="text-[11px] font-medium text-slate-600">{point.label}</span>
@@ -449,7 +449,7 @@ export function SalesPage({ initialInvoiceId = null, onInitialInvoiceHandled }: 
                           cancelled ? 'bg-rose-50/40 hover:bg-rose-50' : 'hover:bg-slate-50'
                         }`}
                       >
-                        <td className="px-4 py-3 font-mono font-semibold text-indigo-700">
+                        <td className="px-4 py-3 font-mono font-semibold text-teal-700">
                           {row.invoice_no}
                         </td>
                         <td className="px-4 py-3 text-xs text-slate-600">

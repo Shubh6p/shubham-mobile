@@ -92,7 +92,7 @@ export function CustomersPage() {
           </div>
           <div className="rounded-xl border border-slate-200 bg-white px-4 py-2 shadow-xs">
             <span className="text-slate-500">Repeat Buyers: </span>
-            <span className="font-semibold text-indigo-700">{repeatBuyerCount}</span>
+            <span className="font-semibold text-teal-700">{repeatBuyerCount}</span>
           </div>
         </div>
       </div>
@@ -154,7 +154,7 @@ export function CustomersPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by customer name, phone number, address/village, city/district, state, or PIN..."
-            className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-10 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-10 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:outline-none"
           />
           {search && (
             <button

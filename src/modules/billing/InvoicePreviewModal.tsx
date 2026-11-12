@@ -196,7 +196,7 @@ export function InvoicePreviewModal({
                 type="button"
                 disabled={printing}
                 onClick={() => void handlePrint()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-teal-700 disabled:opacity-60"
               >
                 <Printer className="h-4 w-4" />
                 <span>{printing ? 'Printing...' : allowCancel ? 'Reprint' : 'Print'}</span>
