@@ -1,4 +1,5 @@
 import { app, BrowserWindow } from 'electron';
+import fs from 'node:fs';
 import path from 'node:path';
 import { closeDatabase, openDatabase } from './db/connection';
 import { runMigrationsAndSeed } from './db/migrator';
@@ -54,12 +55,14 @@ if (!gotTheLock) {
 }
 
 function createMainWindow(): void {
+  const iconPath = path.join(__dirname, '..', 'build', 'icon.png');
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 1100,
     minHeight: 700,
     title: 'Shubham Mobile — Sleek Bill',
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

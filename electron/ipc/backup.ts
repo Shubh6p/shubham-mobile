@@ -31,3 +31,4 @@ export function registerBackupIpc(): void {
     return resetCorruptDatabaseAndRelaunch(getStartupTargetDbPath());
   });
 }
+

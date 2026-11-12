@@ -196,3 +196,4 @@ describe('Phase 7 Data Safety: Backup, Restore, Auto-Backup Retention & Corrupt 
     expect(fs.existsSync(dbPath)).toBe(false);
   });
 });
+

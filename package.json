@@ -14,11 +14,13 @@
     "appId": "com.shubhammobile.sleekbill",
     "productName": "Shubham Mobile",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
     "files": [
       "dist/**/*",
-      "dist-electron/**/*"
+      "dist-electron/**/*",
+      "build/icon.png"
     ],
     "asarUnpack": [
       "node_modules/better-sqlite3/**/*"
@@ -27,11 +29,15 @@
       "target": [
         "nsis"
       ],
+      "icon": "build/icon.ico",
       "signAndEditExecutable": false
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Shubham Mobile"
     }
   },
   "dependencies": {
