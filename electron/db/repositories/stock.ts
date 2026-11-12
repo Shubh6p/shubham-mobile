@@ -1,4 +1,6 @@
 import { getDb } from '../connection';
+import { updateStockItemInputSchema } from '../../lib/validators';
+import { assertUniqueIdentifier } from './products';
 
 export interface StockItemRecord {
   id: number;
@@ -8,12 +10,116 @@ export interface StockItemRecord {
   serial_no: string | null;
   status: 'in_stock' | 'sold';
   sold_invoice_id: number | null;
+  sold_invoice_no: string | null;
+  created_at: string | null;
 }
 
 export function listStockItemsByProduct(productId: number): StockItemRecord[] {
   const db = getDb();
   return db
-    .prepare('SELECT * FROM stock_items WHERE product_id = ? ORDER BY id DESC')
+    .prepare(
+      `
+      SELECT
+        s.id,
+        s.product_id,
+        s.imei1,
+        s.imei2,
+        s.serial_no,
+        s.status,
+        s.sold_invoice_id,
+        i.invoice_no AS sold_invoice_no,
+        s.created_at
+      FROM stock_items s
+      LEFT JOIN invoices i ON i.id = s.sold_invoice_id
+      WHERE s.product_id = ?
+      ORDER BY CASE WHEN s.status = 'in_stock' THEN 0 ELSE 1 END, s.id DESC
+      `
+    )
     .all(productId) as StockItemRecord[];
 }
 
+export function updateStockItem(rawInput: {
+  id: number;
+  imei1?: string;
+  imei2?: string;
+  serialNo?: string;
+}): StockItemRecord {
+  const parsed = updateStockItemInputSchema.parse(rawInput);
+  const db = getDb();
+
+  const existing = db
+    .prepare(
+      `
+      SELECT s.id, s.status, c.type AS category_type
+      FROM stock_items s
+      JOIN products p ON p.id = s.product_id
+      JOIN categories c ON c.id = p.category_id
+      WHERE s.id = ?
+      `
+    )
+    .get(parsed.id) as { id: number; status: 'in_stock' | 'sold'; category_type: string } | undefined;
+
+  if (!existing) {
+    throw new Error('Stock item not found.');
+  }
+  if (existing.status !== 'in_stock') {
+    throw new Error('Cannot edit a unit that has already been sold.');
+  }
+
+  if (existing.category_type === 'phone' && !parsed.imei1) {
+    throw new Error('IMEI 1 is required.');
+  }
+  if (existing.category_type !== 'phone' && (!parsed.serialNo || parsed.serialNo.trim().length === 0)) {
+    throw new Error('Serial number (S/N) is required.');
+  }
+
+  if (parsed.imei1) {
+    assertUniqueIdentifier(parsed.imei1, 'IMEI', parsed.id);
+  }
+  if (parsed.imei2) {
+    assertUniqueIdentifier(parsed.imei2, 'IMEI', parsed.id);
+  }
+  if (parsed.serialNo && parsed.serialNo.trim().length > 0) {
+    assertUniqueIdentifier(parsed.serialNo.trim(), 'S/N', parsed.id);
+  }
+
+  db.prepare(
+    `
+    UPDATE stock_items
+    SET imei1 = ?, imei2 = ?, serial_no = ?, updated_at = ?
+    WHERE id = ?
+    `
+  ).run(
+    parsed.imei1 ?? null,
+    parsed.imei2 ?? null,
+    parsed.serialNo?.trim() || null,
+    new Date().toISOString(),
+    parsed.id
+  );
+
+  return db
+    .prepare(
+      `
+      SELECT s.*, NULL AS sold_invoice_no
+      FROM stock_items s
+      WHERE s.id = ?
+      `
+    )
+    .get(parsed.id) as StockItemRecord;
+}
+
+export function deleteStockItem(stockItemId: number): void {
+  const db = getDb();
+  const existing = db
+    .prepare('SELECT id, status FROM stock_items WHERE id = ?')
+    .get(stockItemId) as { id: number; status: 'in_stock' | 'sold' } | undefined;
+
+  if (!existing) {
+    throw new Error('Stock item not found.');
+  }
+  if (existing.status !== 'in_stock') {
+    throw new Error('Cannot delete a unit that has already been sold.');
+  }
+
+  db.prepare('DELETE FROM stock_items WHERE id = ?').run(stockItemId);
+}

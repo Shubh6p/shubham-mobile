@@ -29,7 +29,7 @@ describe('Phase 1 Foundation: Database, Migrations & Seed', () => {
     const migrationsDir = path.resolve(__dirname, '..', 'electron', 'db', 'migrations');
     const version = runMigrationsAndSeed(db, migrationsDir);
 
-    expect(version).toBe(1);
+    expect(version).toBe(2);
     expect(fs.existsSync(dbPath)).toBe(true);
     expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
     expect(String(db.pragma('journal_mode', { simple: true })).toLowerCase()).toBe('wal');
@@ -55,7 +55,7 @@ describe('Phase 1 Foundation: Database, Migrations & Seed', () => {
 
     // Run a second time to verify idempotency
     const versionAfterRerun = runMigrationsAndSeed(db, migrationsDir);
-    expect(versionAfterRerun).toBe(1);
+    expect(versionAfterRerun).toBe(2);
 
     const categories = listActiveCategories();
     expect(categories.map((c) => c.name)).toEqual(['Mobile Phones', 'Chargers', 'Other Products']);

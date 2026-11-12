@@ -1,52 +1,33 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
-export interface ShopApi {
-  system: {
-    getAppInfo: () => Promise<{
-      appVersion: string;
-      userDataPath: string;
-      dbPath: string;
-      schemaVersion: number;
-    }>;
-  };
-  categories: {
-    list: () => Promise<
-      Array<{
-        id: number;
-        name: string;
-        type: 'phone' | 'accessory' | 'other';
-        has_brands: number;
-        is_system: number;
-        is_active: number;
-        stock_count: number;
-      }>
-    >;
-  };
-  brands: {
-    listByCategory: (categoryId: number) => Promise<
-      Array<{
-        id: number;
-        category_id: number;
-        name: string;
-        is_active: number;
-        stock_count: number;
-      }>
-    >;
-  };
-  settings: {
-    getAll: () => Promise<Record<string, string>>;
-  };
-}
-
-const api: ShopApi = {
+const api = {
   system: {
     getAppInfo: () => ipcRenderer.invoke('system:getAppInfo')
   },
   categories: {
-    list: () => ipcRenderer.invoke('categories:list')
+    list: () => ipcRenderer.invoke('categories:list'),
+    create: (input: { name: string; type?: 'accessory' | 'other'; hasBrands?: boolean }) =>
+      ipcRenderer.invoke('categories:create', input),
+    archive: (categoryId: number) => ipcRenderer.invoke('categories:archive', categoryId)
   },
   brands: {
-    listByCategory: (categoryId: number) => ipcRenderer.invoke('brands:listByCategory', categoryId)
+    listByCategory: (categoryId: number) => ipcRenderer.invoke('brands:listByCategory', categoryId),
+    create: (input: { categoryId: number; name: string }) => ipcRenderer.invoke('brands:create', input),
+    archive: (brandId: number) => ipcRenderer.invoke('brands:archive', brandId)
+  },
+  products: {
+    listByCategory: (params: { categoryId: number; brandId?: number | null }) =>
+      ipcRenderer.invoke('products:listByCategory', params),
+    search: (query: string) => ipcRenderer.invoke('products:search', query),
+    save: (input: unknown) => ipcRenderer.invoke('products:save', input),
+    update: (input: unknown) => ipcRenderer.invoke('products:update', input),
+    archive: (productId: number) => ipcRenderer.invoke('products:archive', productId)
+  },
+  stock: {
+    listByProduct: (productId: number) => ipcRenderer.invoke('stock:listByProduct', productId),
+    update: (input: { id: number; imei1?: string; imei2?: string; serialNo?: string }) =>
+      ipcRenderer.invoke('stock:update', input),
+    delete: (stockItemId: number) => ipcRenderer.invoke('stock:delete', stockItemId)
   },
   settings: {
     getAll: () => ipcRenderer.invoke('settings:getAll')
@@ -54,4 +35,3 @@ const api: ShopApi = {
 };
 
 contextBridge.exposeInMainWorld('api', api);
-

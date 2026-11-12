@@ -1,0 +1,230 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { closeDatabase, openDatabase } from '../electron/db/connection';
+import { runMigrationsAndSeed } from '../electron/db/migrator';
+import { archiveBrand, createBrand, listBrandsByCategory } from '../electron/db/repositories/brands';
+import { archiveCategory, createCategory, listActiveCategories } from '../electron/db/repositories/categories';
+import {
+  archiveProduct,
+  getProductById,
+  listProductsByCategory,
+  saveProductWithStock,
+  searchInventory,
+  updateProduct
+} from '../electron/db/repositories/products';
+import { deleteStockItem, listStockItemsByProduct, updateStockItem } from '../electron/db/repositories/stock';
+
+// Valid 15-digit Luhn IMEIs for tests
+const IMEI_A = '354928590167742';
+const IMEI_B = '354928590167759';
+const IMEI_C = '354928590167767';
+const IMEI_D = '354928590167775';
+
+describe('Phase 2: Inventory Repositories & Stock Rules', () => {
+  const tempDirs: string[] = [];
+
+  beforeEach(() => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shop-inv-test-'));
+    tempDirs.push(tmpDir);
+    const db = openDatabase(path.join(tmpDir, 'shop.db'));
+    const migrationsDir = path.resolve(__dirname, '..', 'electron', 'db', 'migrations');
+    runMigrationsAndSeed(db, migrationsDir);
+  });
+
+  afterEach(() => {
+    closeDatabase();
+    for (const dir of tempDirs) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    tempDirs.length = 0;
+  });
+
+  it('creates custom categories and brands with duplicate and system protection', () => {
+    const cats = listActiveCategories();
+    const mobileCat = cats.find((c) => c.name === 'Mobile Phones')!;
+
+    expect(() => archiveCategory(mobileCat.id)).toThrow(/cannot be removed/i);
+    expect(() => createCategory({ name: 'Chargers', type: 'accessory', hasBrands: false })).toThrow(/already exists/i);
+
+    const customCat = createCategory({ name: 'Smartwatches', type: 'accessory', hasBrands: true });
+    expect(customCat.has_brands).toBe(1);
+
+    const brand = createBrand({ categoryId: customCat.id, name: 'Noise' });
+    expect(brand.name).toBe('Noise');
+    expect(() => createBrand({ categoryId: customCat.id, name: 'noise' })).toThrow(/already exists/i);
+
+    archiveBrand(brand.id);
+    archiveCategory(customCat.id);
+    expect(listActiveCategories().some((c) => c.id === customCat.id)).toBe(false);
+  });
+
+  it('merges phone units under one variant product, blocks duplicate/invalid IMEIs, and enforces unit edit/delete rules', () => {
+    const mobileCat = listActiveCategories().find((c) => c.name === 'Mobile Phones')!;
+    const realme = listBrandsByCategory(mobileCat.id).find((b) => b.name === 'Realme')!;
+
+    const first = saveProductWithStock({
+      categoryId: mobileCat.id,
+      brandId: realme.id,
+      name: 'Realme Narzo 60',
+      colour: 'Mars Orange',
+      ram: '8 GB',
+      storage: '128 GB',
+      pricePaise: 1799900,
+      taxPercent: 18,
+      trackMode: 'unit',
+      imei1: IMEI_A
+    });
+
+    expect(first.mergedExisting).toBe(false);
+    expect(first.product.stock_count).toBe(1);
+
+    const second = saveProductWithStock({
+      categoryId: mobileCat.id,
+      brandId: realme.id,
+      name: '  realme narzo 60 ',
+      colour: 'mars orange',
+      ram: '8 gb',
+      storage: '128 gb',
+      pricePaise: 1799900,
+      taxPercent: 18,
+      trackMode: 'unit',
+      imei1: IMEI_B
+    });
+
+    expect(second.mergedExisting).toBe(true);
+    expect(second.product.id).toBe(first.product.id);
+    expect(second.product.stock_count).toBe(2);
+
+    const third = saveProductWithStock({
+      categoryId: mobileCat.id,
+      brandId: realme.id,
+      name: 'Realme Narzo 60',
+      colour: 'Mars Orange',
+      ram: '8 GB',
+      storage: '128 GB',
+      pricePaise: 1799900,
+      taxPercent: 18,
+      trackMode: 'unit',
+      imei1: IMEI_C
+    });
+    expect(third.product.stock_count).toBe(3);
+
+    // Duplicate IMEI should mention the owning product
+    expect(() =>
+      saveProductWithStock({
+        categoryId: mobileCat.id,
+        brandId: realme.id,
+        name: 'Realme 12',
+        colour: 'Blue',
+        ram: '6 GB',
+        storage: '128 GB',
+        pricePaise: 1499900,
+        taxPercent: 18,
+        trackMode: 'unit',
+        imei1: IMEI_A
+      })
+    ).toThrow(/Realme Narzo 60/i);
+
+    // Invalid Luhn IMEI rejected
+    expect(() =>
+      saveProductWithStock({
+        categoryId: mobileCat.id,
+        brandId: realme.id,
+        name: 'Realme 12',
+        colour: 'Blue',
+        pricePaise: 1499900,
+        taxPercent: 18,
+        trackMode: 'unit',
+        imei1: '354928590167743'
+      })
+    ).toThrow();
+
+    // Cannot archive product with stock > 0
+    expect(() => archiveProduct(first.product.id)).toThrow(/still in stock/i);
+
+    // Edit in-stock IMEI & delete in-stock unit
+    const units = listStockItemsByProduct(first.product.id);
+    expect(units).toHaveLength(3);
+    const updatedUnit = updateStockItem({ id: units[0].id, imei1: IMEI_D });
+    expect(updatedUnit.imei1).toBe(IMEI_D);
+
+    deleteStockItem(units[0].id);
+    expect(getProductById(first.product.id)?.stock_count).toBe(2);
+
+    // Update product price for future bills
+    const updatedProduct = updateProduct({
+      id: first.product.id,
+      name: 'Realme Narzo 60',
+      colour: 'Mars Orange',
+      ram: '8 GB',
+      storage: '128 GB',
+      pricePaise: 1699900,
+      taxPercent: 18,
+      lowStockLimit: 2
+    });
+    expect(updatedProduct.price).toBe(1699900);
+  });
+
+  it('supports quantity-tracked and serial-tracked accessories and global IMEI/product search', () => {
+    const cats = listActiveCategories();
+    const chargers = cats.find((c) => c.name === 'Chargers')!;
+
+    // Quantity-tracked accessory merges stock quantity
+    const q1 = saveProductWithStock({
+      categoryId: chargers.id,
+      name: '33W USB-C Adapter',
+      colour: 'White',
+      pricePaise: 120000,
+      taxPercent: 18,
+      trackMode: 'quantity',
+      quantity: 5
+    });
+    expect(q1.product.stock_count).toBe(5);
+
+    const q2 = saveProductWithStock({
+      categoryId: chargers.id,
+      name: '33W USB-C Adapter',
+      colour: 'White',
+      pricePaise: 120000,
+      taxPercent: 18,
+      trackMode: 'quantity',
+      quantity: 3
+    });
+    expect(q2.mergedExisting).toBe(true);
+    expect(q2.product.stock_count).toBe(8);
+
+    // Serial-tracked accessory
+    const s1 = saveProductWithStock({
+      categoryId: chargers.id,
+      name: '65W GaN Charger',
+      colour: 'Black',
+      pricePaise: 249900,
+      taxPercent: 18,
+      trackMode: 'unit',
+      serialNo: 'SN-GAN-001'
+    });
+    expect(s1.product.stock_count).toBe(1);
+    expect(() =>
+      saveProductWithStock({
+        categoryId: chargers.id,
+        name: 'Other Charger',
+        pricePaise: 99900,
+        taxPercent: 18,
+        trackMode: 'unit',
+        serialNo: 'SN-GAN-001'
+      })
+    ).toThrow(/65W GaN Charger/i);
+
+    // Search by S/N and product name
+    const bySerial = searchInventory('SN-GAN-001');
+    expect(bySerial).toHaveLength(1);
+    expect(bySerial[0].matched_serial_no).toBe('SN-GAN-001');
+
+    const byName = searchInventory('USB-C');
+    expect(byName.some((r) => r.id === q1.product.id)).toBe(true);
+
+    expect(listProductsByCategory(chargers.id)).toHaveLength(2);
+  });
+});

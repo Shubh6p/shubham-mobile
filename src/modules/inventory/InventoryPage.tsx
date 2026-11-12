@@ -1,111 +1,595 @@
-import { useEffect, useState } from 'react';
-import { Boxes, Smartphone, Tag, Zap } from 'lucide-react';
-import type { BrandItem, CategoryItem } from '../../types/api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  Boxes,
+  FolderPlus,
+  Plus,
+  Search,
+  Smartphone,
+  Tag,
+  Trash2,
+  X,
+  Zap
+} from 'lucide-react';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { ProductForm } from '../../components/ProductForm';
+import { StockBadge } from '../../components/StockBadge';
+import { getErrorMessage } from '../../lib/errors';
+import { formatInr } from '../../lib/money';
+import { useToastStore } from '../../stores/toastStore';
+import type {
+  BrandItem,
+  CategoryItem,
+  InventorySearchItem,
+  ProductItem,
+  StockItem
+} from '../../types/api';
+import { AddBrandModal } from './AddBrandModal';
+import { AddCategoryModal } from './AddCategoryModal';
+import { EditProductModal } from './EditProductModal';
+import { EditStockItemModal } from './EditStockItemModal';
+import { ProductTable } from './ProductTable';
 
 export function InventoryPage() {
+  const showToast = useToastStore((s) => s.showToast);
+
   const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<CategoryItem | null>(null);
   const [brands, setBrands] = useState<BrandItem[]>([]);
+  const [selectedBrand, setSelectedBrand] = useState<BrandItem | null>(null);
+  const [products, setProducts] = useState<ProductItem[]>([]);
+  const [defaultTaxPercent, setDefaultTaxPercent] = useState<number>(18);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function loadSeedData() {
-      try {
-        setLoading(true);
-        const cats = await window.api.categories.list();
-        setCategories(cats);
+  // Global Search
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<InventorySearchItem[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [highlightProductId, setHighlightProductId] = useState<number | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
-        const mobileCategory = cats.find((c) => c.has_brands === 1);
-        if (mobileCategory) {
-          const mobileBrands = await window.api.brands.listByCategory(mobileCategory.id);
-          setBrands(mobileBrands);
-        }
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load inventory data.');
-      } finally {
-        setLoading(false);
-      }
+  // Modals
+  const [showAddCategory, setShowAddCategory] = useState(false);
+  const [showAddBrand, setShowAddBrand] = useState(false);
+  const [showProductForm, setShowProductForm] = useState(false);
+  const [prefillProduct, setPrefillProduct] = useState<ProductItem | null>(null);
+  const [editingProduct, setEditingProduct] = useState<ProductItem | null>(null);
+  const [editingStock, setEditingStock] = useState<{ item: StockItem; isPhone: boolean } | null>(null);
+  const [confirmArchiveCategory, setConfirmArchiveCategory] = useState<CategoryItem | null>(null);
+  const [confirmArchiveBrand, setConfirmArchiveBrand] = useState<BrandItem | null>(null);
+
+  const loadCategories = useCallback(async () => {
+    const [cats, settings] = await Promise.all([
+      window.api.categories.list(),
+      window.api.settings.getAll()
+    ]);
+    setCategories(cats);
+    const parsedTax = Number.parseFloat(settings.default_tax_percent ?? '18');
+    if (Number.isFinite(parsedTax)) {
+      setDefaultTaxPercent(parsedTax);
     }
-    void loadSeedData();
+    return cats;
   }, []);
 
-  if (loading) {
-    return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-8 text-sm text-slate-500">
-        Loading inventory categories...
-      </div>
-    );
-  }
+  const loadCurrentView = useCallback(async () => {
+    setLoading(true);
+    try {
+      const cats = await loadCategories();
 
-  if (error) {
-    return (
-      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700">
-        {error}
-      </div>
-    );
-  }
+      if (selectedCategory) {
+        const refreshedCat = cats.find((c) => c.id === selectedCategory.id) ?? null;
+        if (!refreshedCat) {
+          setSelectedCategory(null);
+          setSelectedBrand(null);
+          setProducts([]);
+          setBrands([]);
+          return;
+        }
+        setSelectedCategory(refreshedCat);
+
+        if (refreshedCat.has_brands === 1) {
+          const brandList = await window.api.brands.listByCategory(refreshedCat.id);
+          setBrands(brandList);
+          if (selectedBrand) {
+            const refreshedBrand = brandList.find((b) => b.id === selectedBrand.id) ?? null;
+            setSelectedBrand(refreshedBrand);
+            if (refreshedBrand) {
+              const prods = await window.api.products.listByCategory({
+                categoryId: refreshedCat.id,
+                brandId: refreshedBrand.id
+              });
+              setProducts(prods);
+            } else {
+              setProducts([]);
+            }
+          } else {
+            setProducts([]);
+          }
+        } else {
+          const prods = await window.api.products.listByCategory({ categoryId: refreshedCat.id });
+          setProducts(prods);
+        }
+      }
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [loadCategories, selectedBrand, selectedCategory, showToast]);
+
+  useEffect(() => {
+    void loadCurrentView();
+  }, [loadCurrentView]);
+
+  // Debounced live global search across products, IMEIs, and S/Ns
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setSearchResults([]);
+      setSearching(false);
+      return;
+    }
+
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      window.api.products
+        .search(trimmed)
+        .then((rows) => setSearchResults(rows))
+        .catch((err) => showToast(getErrorMessage(err), 'error'))
+        .finally(() => setSearching(false));
+    }, 150);
+
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, showToast]);
+
+  const handleOpenSearchResult = async (item: InventorySearchItem) => {
+    const cat = categories.find((c) => c.id === item.category_id);
+    if (!cat) return;
+
+    setSearchQuery('');
+    setSearchResults([]);
+    setHighlightProductId(item.id);
+    setSelectedCategory(cat);
+
+    if (cat.has_brands === 1 && item.brand_id) {
+      const brandList = await window.api.brands.listByCategory(cat.id);
+      setBrands(brandList);
+      const brand = brandList.find((b) => b.id === item.brand_id) ?? null;
+      setSelectedBrand(brand);
+    } else {
+      setSelectedBrand(null);
+    }
+  };
+
+  const handleArchiveCategory = async () => {
+    if (!confirmArchiveCategory) return;
+    try {
+      await window.api.categories.archive(confirmArchiveCategory.id);
+      showToast(`Category "${confirmArchiveCategory.name}" hidden`, 'success');
+      setConfirmArchiveCategory(null);
+      await loadCurrentView();
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+      setConfirmArchiveCategory(null);
+    }
+  };
+
+  const handleArchiveBrand = async () => {
+    if (!confirmArchiveBrand) return;
+    try {
+      await window.api.brands.archive(confirmArchiveBrand.id);
+      showToast(`Brand "${confirmArchiveBrand.name}" hidden`, 'success');
+      setConfirmArchiveBrand(null);
+      await loadCurrentView();
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+      setConfirmArchiveBrand(null);
+    }
+  };
+
+  const openAddProductModal = (productToPrefill: ProductItem | null = null) => {
+    setPrefillProduct(productToPrefill);
+    setShowProductForm(true);
+  };
+
+  const isBrandGridView = selectedCategory !== null && selectedCategory.has_brands === 1 && selectedBrand === null;
+  const isProductListView =
+    selectedCategory !== null && (selectedCategory.has_brands === 0 || selectedBrand !== null);
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      {/* Header + Global Search */}
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Inventory</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Categories and seeded mobile brands loaded from local SQLite database.
-          </p>
+          <div className="flex items-center gap-2 text-sm text-slate-500">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCategory(null);
+                setSelectedBrand(null);
+                setHighlightProductId(null);
+              }}
+              className={`font-medium transition-colors ${
+                selectedCategory ? 'text-indigo-600 hover:underline' : 'text-slate-900'
+              }`}
+            >
+              Inventory
+            </button>
+            {selectedCategory && (
+              <>
+                <span>/</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedBrand(null);
+                    setHighlightProductId(null);
+                  }}
+                  className={`font-medium transition-colors ${
+                    selectedBrand ? 'text-indigo-600 hover:underline' : 'text-slate-900'
+                  }`}
+                >
+                  {selectedCategory.name}
+                </button>
+              </>
+            )}
+            {selectedBrand && (
+              <>
+                <span>/</span>
+                <span className="font-medium text-slate-900">{selectedBrand.name}</span>
+              </>
+            )}
+          </div>
+
+          <h1 className="mt-1 text-2xl font-semibold text-slate-900">
+            {selectedBrand
+              ? `${selectedBrand.name} — ${selectedCategory?.name}`
+              : selectedCategory
+                ? selectedCategory.name
+                : 'Inventory'}
+          </h1>
+        </div>
+
+        <div className="relative w-full lg:w-96">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            ref={searchInputRef}
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search products, IMEI, or S/N..."
+            className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-9 pl-10 text-sm text-slate-900 shadow-xs focus:border-indigo-500 focus:outline-none"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setSearchResults([]);
+              }}
+              className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-700"
+              aria-label="Clear search"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+
+          {searchQuery.trim().length > 0 && (
+            <div className="absolute right-0 left-0 z-30 mt-2 max-h-80 overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl">
+              {searching ? (
+                <p className="p-4 text-sm text-slate-500">Searching...</p>
+              ) : searchResults.length === 0 ? (
+                <p className="p-4 text-sm text-slate-500">No matching products, IMEIs, or serial numbers.</p>
+              ) : (
+                <ul className="divide-y divide-slate-100">
+                  {searchResults.map((item, idx) => (
+                    <li key={`${item.id}-${item.matched_stock_item_id ?? idx}`}>
+                      <button
+                        type="button"
+                        onClick={() => void handleOpenSearchResult(item)}
+                        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-slate-900">
+                            {[item.brand_name, item.name, item.colour].filter(Boolean).join(' ')}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {item.category_name}
+                            {item.matched_imei1 ? ` • IMEI: ${item.matched_imei1}` : ''}
+                            {item.matched_serial_no ? ` • S/N: ${item.matched_serial_no}` : ''}
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="text-sm font-semibold text-slate-900">{formatInr(item.price)}</p>
+                          <StockBadge count={item.stock_count} lowStockLimit={item.low_stock_limit} />
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      <section>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
-          Categories ({categories.length})
-        </h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      {/* Category Home */}
+      {selectedCategory === null && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {categories.map((cat) => {
             const Icon = cat.type === 'phone' ? Smartphone : cat.type === 'accessory' ? Zap : Boxes;
             return (
               <div
                 key={cat.id}
-                className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+                onClick={() => {
+                  setHighlightProductId(null);
+                  setSelectedCategory(cat);
+                }}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedCategory(cat);
+                  }
+                }}
+                className="group relative flex cursor-pointer items-center justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-xs transition-all hover:border-indigo-300 hover:shadow-md"
               >
-                <div className="flex items-center gap-3.5">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-                    <Icon className="h-5 w-5" />
+                <div className="flex items-center gap-4">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 transition-colors group-hover:bg-indigo-600 group-hover:text-white">
+                    <Icon className="h-6 w-6" />
                   </div>
                   <div>
-                    <p className="font-semibold text-slate-900">{cat.name}</p>
-                    <p className="text-xs capitalize text-slate-500">{cat.type}</p>
+                    <h2 className="text-base font-semibold text-slate-900">{cat.name}</h2>
+                    <p className="text-xs capitalize text-slate-500">
+                      {cat.has_brands === 1 ? 'Brand → Model flow' : `${cat.type} items`}
+                    </p>
                   </div>
                 </div>
-                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
-                  {cat.stock_count} in stock
-                </span>
+
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+                    {cat.stock_count} in stock
+                  </span>
+                  {cat.is_system === 0 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirmArchiveCategory(cat);
+                      }}
+                      title="Hide custom category"
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
               </div>
             );
           })}
-        </div>
-      </section>
 
-      <section>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
-          Seeded Mobile Phone Brands ({brands.length})
-        </h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-          {brands.map((brand) => (
-            <div
-              key={brand.id}
-              className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
-            >
-              <div className="flex items-center gap-2 text-slate-800">
-                <Tag className="h-4 w-4 text-indigo-600" />
-                <span className="font-medium">{brand.name}</span>
-              </div>
-              <span className="mt-2 text-xs text-slate-500">{brand.stock_count} units</span>
-            </div>
-          ))}
+          <button
+            type="button"
+            onClick={() => setShowAddCategory(true)}
+            className="flex items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-6 text-sm font-semibold text-slate-600 transition-colors hover:border-indigo-400 hover:bg-indigo-50/40 hover:text-indigo-700"
+          >
+            <FolderPlus className="h-5 w-5" />
+            <span>+ Add New Category</span>
+          </button>
         </div>
-      </section>
+      )}
+
+      {/* Brand Grid (for Mobile Phones or custom categories with Has Brands) */}
+      {isBrandGridView && selectedCategory && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setSelectedCategory(null)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>All Categories</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+            {brands.map((brand) => (
+              <div
+                key={brand.id}
+                onClick={() => {
+                  setHighlightProductId(null);
+                  setSelectedBrand(brand);
+                }}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedBrand(brand);
+                  }
+                }}
+                className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition-all hover:border-indigo-300 hover:shadow-md"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white">
+                      <Tag className="h-4 w-4" />
+                    </div>
+                    <span className="font-semibold text-slate-900">{brand.name}</span>
+                  </div>
+                  {brand.product_count === 0 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirmArchiveBrand(brand);
+                      }}
+                      title="Hide empty brand"
+                      className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+                <p className="mt-4 text-xs font-medium text-slate-500">{brand.stock_count} units in stock</p>
+              </div>
+            ))}
+
+            <button
+              type="button"
+              onClick={() => setShowAddBrand(true)}
+              className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-5 text-sm font-semibold text-slate-600 transition-colors hover:border-indigo-400 hover:bg-indigo-50/40 hover:text-indigo-700"
+            >
+              <Plus className="h-5 w-5" />
+              <span>+ Add Brand</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Brand Detail or Accessory/Other Product List */}
+      {isProductListView && selectedCategory && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                if (selectedBrand) {
+                  setSelectedBrand(null);
+                } else {
+                  setSelectedCategory(null);
+                }
+                setHighlightProductId(null);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>{selectedBrand ? `All ${selectedCategory.name} Brands` : 'All Categories'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openAddProductModal(null)}
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-xs hover:bg-indigo-700"
+            >
+              <Plus className="h-4 w-4" />
+              <span>{selectedCategory.type === 'phone' ? '+ Add Phone' : '+ Add New'}</span>
+            </button>
+          </div>
+
+          {loading ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-sm text-slate-500">
+              Loading products...
+            </div>
+          ) : products.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+                {selectedCategory.type === 'phone' ? (
+                  <Smartphone className="h-6 w-6" />
+                ) : (
+                  <Boxes className="h-6 w-6" />
+                )}
+              </div>
+              <h3 className="mt-4 text-base font-semibold text-slate-900">
+                {selectedCategory.type === 'phone'
+                  ? `No ${selectedBrand?.name ?? ''} phones yet`
+                  : `No items in ${selectedCategory.name} yet`}
+              </h3>
+              <p className="mt-1 text-sm text-slate-500">
+                {selectedCategory.type === 'phone'
+                  ? 'Add the first phone with its IMEI and selling price.'
+                  : 'Add your first product with serial number or quantity tracking.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => openAddProductModal(null)}
+                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+              >
+                <Plus className="h-4 w-4" />
+                <span>{selectedCategory.type === 'phone' ? 'Add First Phone' : 'Add First Item'}</span>
+              </button>
+            </div>
+          ) : (
+            <ProductTable
+              products={products}
+              isPhoneView={selectedCategory.type === 'phone' || selectedCategory.has_brands === 1}
+              onAddStockToProduct={(p) => openAddProductModal(p)}
+              onEditProduct={(p) => setEditingProduct(p)}
+              onEditStockItem={(item, isPhone) => setEditingStock({ item, isPhone })}
+              onRefresh={() => void loadCurrentView()}
+              highlightProductId={highlightProductId}
+            />
+          )}
+        </div>
+      )}
+
+      {/* Modals */}
+      <AddCategoryModal
+        open={showAddCategory}
+        onClose={() => setShowAddCategory(false)}
+        onCreated={() => void loadCurrentView()}
+      />
+
+      {selectedCategory && (
+        <AddBrandModal
+          open={showAddBrand}
+          categoryId={selectedCategory.id}
+          categoryName={selectedCategory.name}
+          onClose={() => setShowAddBrand(false)}
+          onCreated={() => void loadCurrentView()}
+        />
+      )}
+
+      {selectedCategory && (
+        <ProductForm
+          open={showProductForm}
+          onClose={() => {
+            setShowProductForm(false);
+            setPrefillProduct(null);
+          }}
+          onSaved={() => void loadCurrentView()}
+          categories={categories}
+          initialCategoryId={selectedCategory.id}
+          initialBrandId={selectedBrand?.id ?? null}
+          lockCategoryAndBrand={true}
+          initialProduct={prefillProduct}
+          defaultTaxPercent={defaultTaxPercent}
+        />
+      )}
+
+      <EditProductModal
+        open={Boolean(editingProduct)}
+        product={editingProduct}
+        onClose={() => setEditingProduct(null)}
+        onUpdated={() => void loadCurrentView()}
+      />
+
+      <EditStockItemModal
+        open={Boolean(editingStock)}
+        item={editingStock?.item ?? null}
+        isPhone={editingStock?.isPhone ?? true}
+        onClose={() => setEditingStock(null)}
+        onUpdated={() => void loadCurrentView()}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmArchiveCategory)}
+        title="Hide Category"
+        message={`Hide category "${confirmArchiveCategory?.name ?? ''}"? Categories with active products cannot be hidden.`}
+        confirmLabel="Hide Category"
+        onConfirm={() => void handleArchiveCategory()}
+        onCancel={() => setConfirmArchiveCategory(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmArchiveBrand)}
+        title="Hide Brand"
+        message={`Hide brand "${confirmArchiveBrand?.name ?? ''}"?`}
+        confirmLabel="Hide Brand"
+        onConfirm={() => void handleArchiveBrand()}
+        onCancel={() => setConfirmArchiveBrand(null)}
+      />
     </div>
   );
 }
-
