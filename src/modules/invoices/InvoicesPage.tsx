@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Calendar, ChevronLeft, ChevronRight, FileText, Search, X } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, FileText, Search, Trash2, X } from 'lucide-react';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { InvoicePreviewModal } from '../billing/InvoicePreviewModal';
 import { getErrorMessage } from '../../lib/errors';
 import { formatIndianDateTime } from '../../lib/invoiceTemplate';
@@ -26,6 +27,8 @@ export function InvoicesPage({ externalInvoiceId, onClearExternalInvoice }: Invo
   const [result, setResult] = useState<SalesQueryResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [previewDetail, setPreviewDetail] = useState<InvoiceDetail | null>(null);
+  const [confirmDeleteRow, setConfirmDeleteRow] = useState<{ id: number; invoice_no: string } | null>(null);
+  const [deletingRow, setDeletingRow] = useState(false);
 
   const loadInvoices = useCallback(async () => {
     try {
@@ -209,6 +212,7 @@ export function InvoicesPage({ externalInvoiceId, onClearExternalInvoice }: Invo
                   <th className="px-4 py-3.5 text-right">Total</th>
                   <th className="px-4 py-3.5">Mode</th>
                   <th className="px-4 py-3.5">Status</th>
+                  <th className="px-4 py-3.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -250,6 +254,20 @@ export function InvoicesPage({ externalInvoiceId, onClearExternalInvoice }: Invo
                           Active
                         </span>
                       )}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setConfirmDeleteRow({ id: row.id, invoice_no: row.invoice_no });
+                        }}
+                        title={`Delete ${row.invoice_no}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50/70 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Delete</span>
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -298,10 +316,41 @@ export function InvoicesPage({ externalInvoiceId, onClearExternalInvoice }: Invo
         detail={previewDetail}
         showNewBillButton={false}
         allowCancel
+        allowDelete
         onClose={() => setPreviewDetail(null)}
         onInvoiceUpdated={(updated) => {
           setPreviewDetail(updated);
           void loadInvoices();
+        }}
+        onInvoiceDeleted={() => {
+          setPreviewDetail(null);
+          void loadInvoices();
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteRow)}
+        title={`Delete ${confirmDeleteRow?.invoice_no ?? 'Bill'}?`}
+        message="This will permanently delete the bill, restock all sold items back to inventory, delete the customer record if this was their only bill, and free the bill number if it was the latest invoice."
+        confirmLabel="Delete Bill"
+        busy={deletingRow}
+        onCancel={() => setConfirmDeleteRow(null)}
+        onConfirm={async () => {
+          if (!confirmDeleteRow) return;
+          try {
+            setDeletingRow(true);
+            const res = await window.api.invoices.delete(confirmDeleteRow.id);
+            showToast(
+              `Deleted ${res.deletedInvoiceNo}${res.rolledBackCounter ? ' (bill number freed)' : ''}`,
+              'success'
+            );
+            setConfirmDeleteRow(null);
+            void loadInvoices();
+          } catch (err) {
+            showToast(getErrorMessage(err), 'error');
+          } finally {
+            setDeletingRow(false);
+          }
         }}
       />
     </div>

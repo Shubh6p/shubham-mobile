@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Ban, FileDown, PlusCircle, Printer } from 'lucide-react';
+import { Ban, FileDown, PlusCircle, Printer, Trash2 } from 'lucide-react';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Modal } from '../../components/Modal';
 import { getErrorMessage } from '../../lib/errors';
 import { buildInvoiceHtml, getInvoiceLayoutMode } from '../../lib/invoiceTemplate';
@@ -12,9 +13,11 @@ interface InvoicePreviewModalProps {
   autoPrintOnOpen?: boolean;
   showNewBillButton?: boolean;
   allowCancel?: boolean;
+  allowDelete?: boolean;
   onClose: () => void;
   onNewBill?: () => void;
   onInvoiceUpdated?: (detail: InvoiceDetail) => void;
+  onInvoiceDeleted?: (invoiceId: number) => void;
 }
 
 export function InvoicePreviewModal({
@@ -23,9 +26,11 @@ export function InvoicePreviewModal({
   autoPrintOnOpen = false,
   showNewBillButton = true,
   allowCancel = false,
+  allowDelete = false,
   onClose,
   onNewBill,
-  onInvoiceUpdated
+  onInvoiceUpdated,
+  onInvoiceDeleted
 }: InvoicePreviewModalProps) {
   const showToast = useToastStore((s) => s.showToast);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
@@ -34,12 +39,15 @@ export function InvoicePreviewModal({
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const autoPrintedInvoiceIdRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!open) {
       autoPrintedInvoiceIdRef.current = null;
       setShowCancelConfirm(false);
+      setShowDeleteConfirm(false);
       setCancelReason('');
       return;
     }
@@ -171,6 +179,17 @@ export function InvoicePreviewModal({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {allowDelete && (
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteConfirm(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-white px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  <span>Delete Bill</span>
+                </button>
+              )}
+
               {allowCancel && !isCancelled && (
                 <button
                   type="button"
@@ -271,6 +290,32 @@ export function InvoicePreviewModal({
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={showDeleteConfirm}
+        title={`Delete ${detail.invoice.invoice_no}?`}
+        message="This will permanently delete the bill, restock sold items back to inventory, delete the customer record if this was their only bill, and free the bill number if it was the latest invoice."
+        confirmLabel="Delete Bill"
+        busy={deleting}
+        onCancel={() => setShowDeleteConfirm(false)}
+        onConfirm={async () => {
+          try {
+            setDeleting(true);
+            const res = await window.api.invoices.delete(detail.invoice.id);
+            showToast(
+              `Deleted ${res.deletedInvoiceNo}${res.rolledBackCounter ? ' (bill number freed)' : ''}`,
+              'success'
+            );
+            setShowDeleteConfirm(false);
+            onInvoiceDeleted?.(detail.invoice.id);
+            onClose();
+          } catch (err) {
+            showToast(getErrorMessage(err), 'error');
+          } finally {
+            setDeleting(false);
+          }
+        }}
+      />
     </>
   );
 }

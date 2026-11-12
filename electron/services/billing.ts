@@ -396,3 +396,109 @@ export function cancelInvoice(rawInput: { invoiceId: number; reason: string }): 
   return detail;
 }
 
+export interface DeleteInvoiceResult {
+  deletedInvoiceNo: string;
+  deletedCustomer: boolean;
+  rolledBackCounter: boolean;
+}
+
+export function deleteInvoice(invoiceId: number): DeleteInvoiceResult {
+  if (!Number.isInteger(invoiceId) || invoiceId <= 0) {
+    throw new Error('Invalid invoice id.');
+  }
+
+  const db = getDb();
+  const tx = db.transaction((): DeleteInvoiceResult => {
+    const existing = db
+      .prepare('SELECT id, invoice_no, customer_id, status FROM invoices WHERE id = ?')
+      .get(invoiceId) as
+      | { id: number; invoice_no: string; customer_id: number; status: 'active' | 'cancelled' }
+      | undefined;
+
+    if (!existing) {
+      throw new Error('Invoice not found.');
+    }
+
+    const timestamp = new Date().toISOString();
+
+    if (existing.status === 'active') {
+      const items = db
+        .prepare('SELECT id, product_id, stock_item_id, quantity FROM invoice_items WHERE invoice_id = ?')
+        .all(invoiceId) as Array<{
+        id: number;
+        product_id: number;
+        stock_item_id: number | null;
+        quantity: number;
+      }>;
+
+      const restoreUnitStmt = db.prepare(
+        `
+        UPDATE stock_items
+        SET status = 'in_stock', sold_invoice_id = NULL, updated_at = ?
+        WHERE id = ? AND sold_invoice_id = ?
+        `
+      );
+
+      const restoreQtyStmt = db.prepare(
+        `
+        UPDATE products
+        SET quantity = quantity + ?, updated_at = ?
+        WHERE id = ?
+        `
+      );
+
+      for (const item of items) {
+        if (item.stock_item_id !== null) {
+          restoreUnitStmt.run(timestamp, item.stock_item_id, invoiceId);
+        } else {
+          restoreQtyStmt.run(item.quantity, timestamp, item.product_id);
+        }
+      }
+    }
+
+    db.prepare('DELETE FROM invoice_items WHERE invoice_id = ?').run(invoiceId);
+    const delInv = db.prepare('DELETE FROM invoices WHERE id = ?').run(invoiceId);
+    if (delInv.changes !== 1) {
+      throw new Error('Failed to delete invoice.');
+    }
+
+    // Delete customer only if they have no other invoices
+    const remainingForCustomer = db
+      .prepare('SELECT COUNT(*) AS cnt FROM invoices WHERE customer_id = ?')
+      .get(existing.customer_id) as { cnt: number };
+
+    let deletedCustomer = false;
+    if (remainingForCustomer.cnt === 0) {
+      db.prepare('DELETE FROM customers WHERE id = ?').run(existing.customer_id);
+      deletedCustomer = true;
+    }
+
+    // Roll back invoice counter if this was the latest invoice number in its fiscal year
+    let rolledBackCounter = false;
+    const match = /-(\d{4}-\d{2})-(\d+)$/.exec(existing.invoice_no);
+    if (match) {
+      const fiscalYear = match[1];
+      const seqNum = Number.parseInt(match[2], 10);
+      const counter = db
+        .prepare('SELECT last_number FROM invoice_counters WHERE fiscal_year = ?')
+        .get(fiscalYear) as { last_number: number } | undefined;
+
+      if (counter && counter.last_number === seqNum) {
+        db.prepare('UPDATE invoice_counters SET last_number = ? WHERE fiscal_year = ?').run(
+          Math.max(0, seqNum - 1),
+          fiscalYear
+        );
+        rolledBackCounter = true;
+      }
+    }
+
+    return {
+      deletedInvoiceNo: existing.invoice_no,
+      deletedCustomer,
+      rolledBackCounter
+    };
+  });
+
+  return tx.immediate();
+}
+

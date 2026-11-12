@@ -330,6 +330,11 @@ export interface ShopApi {
     getById: (invoiceId: number) => Promise<InvoiceDetail | null>;
     listSales: (filter: SalesFilterInput) => Promise<SalesQueryResult>;
     cancel: (input: { invoiceId: number; reason: string }) => Promise<InvoiceDetail>;
+    delete: (invoiceId: number) => Promise<{
+      deletedInvoiceNo: string;
+      deletedCustomer: boolean;
+      rolledBackCounter: boolean;
+    }>;
     print: (invoiceId: number) => Promise<{ printed: boolean; failureReason?: string }>;
     savePdf: (invoiceId: number) => Promise<{ canceled: boolean; filePath: string | null }>;
     exportCsv: (filter: SalesFilterInput) => Promise<{

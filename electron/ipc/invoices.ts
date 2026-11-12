@@ -1,6 +1,6 @@
 import { BrowserWindow, ipcMain } from 'electron';
 import { getInvoiceById, querySales, type SalesFilterInput } from '../db/repositories/invoices';
-import { cancelInvoice, issueInvoice, type IssueInvoiceInput } from '../services/billing';
+import { cancelInvoice, deleteInvoice, issueInvoice, type IssueInvoiceInput } from '../services/billing';
 import { exportSalesCsv, printInvoice, saveInvoicePdf } from '../services/print';
 
 export function registerInvoiceIpc(): void {
@@ -18,6 +18,10 @@ export function registerInvoiceIpc(): void {
 
   ipcMain.handle('invoices:cancel', (_event, input: { invoiceId: number; reason: string }) => {
     return cancelInvoice(input);
+  });
+
+  ipcMain.handle('invoices:delete', (_event, invoiceId: number) => {
+    return deleteInvoice(invoiceId);
   });
 
   ipcMain.handle('invoices:print', (_event, invoiceId: number) => {

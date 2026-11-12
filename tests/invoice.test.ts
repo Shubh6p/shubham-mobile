@@ -6,12 +6,13 @@ import { closeDatabase, openDatabase } from '../electron/db/connection';
 import { runMigrationsAndSeed } from '../electron/db/migrator';
 import { listBrandsByCategory } from '../electron/db/repositories/brands';
 import { listActiveCategories } from '../electron/db/repositories/categories';
+import { findCustomerByPhone } from '../electron/db/repositories/customers';
 import { getInvoiceById } from '../electron/db/repositories/invoices';
-import { saveProductWithStock, updateProduct } from '../electron/db/repositories/products';
+import { getProductById, saveProductWithStock, updateProduct } from '../electron/db/repositories/products';
 import { saveSettings } from '../electron/db/repositories/settings';
 import { listStockItemsByProduct } from '../electron/db/repositories/stock';
 import { buildInvoiceHtml, getInvoiceLayoutMode } from '../electron/lib/invoiceTemplate';
-import { getFiscalYearLabel, issueInvoice } from '../electron/services/billing';
+import { deleteInvoice, getFiscalYearLabel, issueInvoice } from '../electron/services/billing';
 
 function makeValidImei(prefix14: string): string {
   const digits = prefix14.split('').map(Number);
@@ -418,5 +419,82 @@ describe('Phase 5 Invoice Issuing, Numbering, Rollback & Print Template', () => 
     };
     const fullHtml = buildInvoiceHtml(twelveLineDetail, null);
     expect(fullHtml).toContain('class="sheet full-a4"');
+  });
+
+  it('deletes bill with restock, rolls back latest bill number, and deletes customer only if no other bills exist', () => {
+    setupDbWithShopSettings();
+    const cats = listActiveCategories();
+    const chargers = cats.find((c) => c.type === 'accessory')!;
+    const charger = saveProductWithStock({
+      categoryId: chargers.id,
+      name: '25W Adapter',
+      pricePaise: 120000,
+      taxPercent: 18,
+      trackMode: 'quantity',
+      quantity: 10
+    });
+
+    const repeatCustomer = {
+      name: 'Repeat Buyer',
+      phone: '9888877777',
+      state: 'Bihar'
+    };
+
+    const inv1 = issueInvoice(
+      {
+        customer: repeatCustomer,
+        lines: [{ productId: charger.product.id, unitPricePaise: 120000, taxPercent: 18, quantity: 1 }],
+        paymentMode: 'cash'
+      },
+      new Date('2026-05-10T10:00:00')
+    );
+    expect(inv1.invoice.invoice_no).toBe('INV-2026-27-00001');
+
+    const inv2 = issueInvoice(
+      {
+        customer: repeatCustomer,
+        lines: [{ productId: charger.product.id, unitPricePaise: 120000, taxPercent: 18, quantity: 2 }],
+        paymentMode: 'upi'
+      },
+      new Date('2026-05-10T11:00:00')
+    );
+    expect(inv2.invoice.invoice_no).toBe('INV-2026-27-00002');
+    expect(getProductById(charger.product.id)?.stock_count).toBe(7);
+
+    // Delete inv2 for repeat customer -> restocks 2, keeps repeat customer, rolls back 00002
+    const delRepeat = deleteInvoice(inv2.invoice.id);
+    expect(delRepeat.deletedInvoiceNo).toBe('INV-2026-27-00002');
+    expect(delRepeat.deletedCustomer).toBe(false);
+    expect(delRepeat.rolledBackCounter).toBe(true);
+    expect(findCustomerByPhone('9888877777')).toBeDefined();
+    expect(getProductById(charger.product.id)?.stock_count).toBe(9);
+
+    // Next bill for a brand new customer reuses INV-2026-27-00002
+    const invNew = issueInvoice(
+      {
+        customer: { name: 'One-Time Buyer', phone: '9777766666', state: 'Bihar' },
+        lines: [{ productId: charger.product.id, unitPricePaise: 120000, taxPercent: 18, quantity: 1 }],
+        paymentMode: 'cash'
+      },
+      new Date('2026-05-10T12:00:00')
+    );
+    expect(invNew.invoice.invoice_no).toBe('INV-2026-27-00002');
+
+    // Delete invNew -> restocks 1, deletes One-Time Buyer, rolls back 00002 again
+    const delNew = deleteInvoice(invNew.invoice.id);
+    expect(delNew.deletedCustomer).toBe(true);
+    expect(delNew.rolledBackCounter).toBe(true);
+    expect(findCustomerByPhone('9777766666')).toBeUndefined();
+    expect(getProductById(charger.product.id)?.stock_count).toBe(9);
+
+    const invAfter = issueInvoice(
+      {
+        customer: repeatCustomer,
+        lines: [{ productId: charger.product.id, unitPricePaise: 120000, taxPercent: 18, quantity: 1 }],
+        paymentMode: 'cash'
+      },
+      new Date('2026-05-10T13:00:00')
+    );
+    expect(invAfter.invoice.invoice_no).toBe('INV-2026-27-00002');
   });
 });

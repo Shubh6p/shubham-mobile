@@ -226,6 +226,31 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
   const isProductListView =
     selectedCategory !== null && (selectedCategory.has_brands === 0 || selectedBrand !== null);
 
+  const displayedProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!isProductListView || !q) return products;
+
+    const matchedIdsFromSearch = new Set(searchResults.map((item) => item.id));
+    const brandName = selectedBrand?.name?.trim().toLowerCase() ?? '';
+
+    return products.filter((p) => {
+      if (p.stock_count <= 0) return false;
+      const nameLower = p.name.trim().toLowerCase();
+      const fullName = brandName ? `${brandName} ${nameLower}` : nameLower;
+      if (nameLower.startsWith(q) || fullName.startsWith(q)) {
+        return true;
+      }
+      // Also allow matching by IMEI or serial number via searchResults
+      if (/^\d{4,}$/.test(q) || matchedIdsFromSearch.has(p.id)) {
+        const hit = searchResults.find((r) => r.id === p.id);
+        if (hit && (hit.matched_imei1 || hit.matched_serial_no)) {
+          return true;
+        }
+      }
+      return false;
+    });
+  }, [isProductListView, products, searchQuery, searchResults, selectedBrand]);
+
   return (
     <div className="space-y-6">
       {/* Header + Global Search */}
@@ -303,7 +328,7 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
             </button>
           )}
 
-          {searchQuery.trim().length > 0 && (
+          {!isProductListView && searchQuery.trim().length > 0 && (
             <div className="absolute right-0 left-0 z-30 mt-2 max-h-80 overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl">
               {searching ? (
                 <p className="p-4 text-sm text-slate-500">Searching...</p>
@@ -540,9 +565,22 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
                 <span>{selectedCategory.type === 'phone' ? 'Add First Phone' : 'Add First Item'}</span>
               </button>
             </div>
+          ) : displayedProducts.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
+              <p className="text-sm font-medium text-slate-700">
+                No in-stock items starting with &ldquo;{searchQuery.trim()}&rdquo;
+              </p>
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="mt-3 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Clear Search
+              </button>
+            </div>
           ) : (
             <ProductTable
-              products={products}
+              products={displayedProducts}
               isPhoneView={selectedCategory.type === 'phone' || selectedCategory.has_brands === 1}
               onAddStockToProduct={(p) => openAddProductModal(p)}
               onEditProduct={(p) => setEditingProduct(p)}
