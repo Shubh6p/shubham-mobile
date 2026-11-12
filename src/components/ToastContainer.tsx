@@ -34,7 +34,7 @@ export function ToastContainer() {
         return (
           <div
             key={toast.id}
-            className={`flex items-center gap-3 rounded-xl border p-3.5 shadow-lg ${styleClass}`}
+            className={`animate-toast-enter flex items-center gap-3 rounded-2xl border p-3.5 shadow-xl backdrop-blur-md ${styleClass}`}
           >
             <Icon className={`h-5 w-5 shrink-0 ${iconClass}`} />
             <p className="flex-1 text-sm font-medium">{toast.message}</p>
