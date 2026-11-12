@@ -1,6 +1,7 @@
 import { registerBrandIpc } from './brands';
 import { registerCategoryIpc } from './categories';
 import { registerCustomerIpc } from './customers';
+import { registerInvoiceIpc } from './invoices';
 import { registerProductIpc } from './products';
 import { registerSettingsIpc } from './settings';
 import { registerStockIpc } from './stock';
@@ -13,5 +14,6 @@ export function registerAllIpc(): void {
   registerProductIpc();
   registerStockIpc();
   registerCustomerIpc();
+  registerInvoiceIpc();
   registerSettingsIpc();
 }

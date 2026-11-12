@@ -14,3 +14,4 @@ export function registerCustomerIpc(): void {
     return upsertCustomer(input);
   });
 }
+

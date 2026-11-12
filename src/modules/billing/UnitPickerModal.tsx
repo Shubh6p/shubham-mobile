@@ -87,3 +87,4 @@ export function UnitPickerModal({ open, product, units, onClose, onSelectUnit }:
     </Modal>
   );
 }
+

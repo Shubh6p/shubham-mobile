@@ -33,6 +33,12 @@ const api = {
     findByPhone: (phone: string) => ipcRenderer.invoke('customers:findByPhone', phone),
     upsert: (input: unknown) => ipcRenderer.invoke('customers:upsert', input)
   },
+  invoices: {
+    issue: (input: unknown) => ipcRenderer.invoke('invoices:issue', input),
+    getById: (invoiceId: number) => ipcRenderer.invoke('invoices:getById', invoiceId),
+    print: (invoiceId: number) => ipcRenderer.invoke('invoices:print', invoiceId),
+    savePdf: (invoiceId: number) => ipcRenderer.invoke('invoices:savePdf', invoiceId)
+  },
   settings: {
     getAll: () => ipcRenderer.invoke('settings:getAll'),
     save: (input: unknown) => ipcRenderer.invoke('settings:save', input),

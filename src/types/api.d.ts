@@ -92,10 +92,91 @@ export interface SaveProductInput {
   lowStockLimit?: number;
 }
 
+import type { BillSummaryResult } from '../lib/gst';
+
 export interface SaveProductResult {
   product: ProductItem;
   stockItem: StockItem | null;
   mergedExisting: boolean;
+}
+
+export interface IssueInvoiceLineInput {
+  productId: number;
+  stockItemId?: number | null;
+  unitPricePaise: number;
+  taxPercent: number;
+  quantity: number;
+}
+
+export interface IssueInvoiceInput {
+  customer: {
+    name: string;
+    phone: string;
+    village?: string;
+    district?: string;
+    state?: string;
+    pincode?: string;
+  };
+  lines: IssueInvoiceLineInput[];
+  paymentMode: 'cash' | 'upi' | 'card' | 'mixed';
+  notes?: string;
+}
+
+export interface InvoiceRecord {
+  id: number;
+  invoice_no: string;
+  customer_id: number;
+  customer_name: string | null;
+  customer_phone: string | null;
+  customer_address: string | null;
+  customer_state: string | null;
+  shop_gstin: string | null;
+  invoice_date: string;
+  subtotal: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  discount: number;
+  round_off: number;
+  grand_total: number;
+  payment_mode: 'cash' | 'upi' | 'card' | 'mixed';
+  notes: string | null;
+  status: 'active' | 'cancelled';
+  cancelled_reason: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface InvoiceItemRecord {
+  id: number;
+  invoice_id: number;
+  product_id: number;
+  stock_item_id: number | null;
+  description: string;
+  imei_or_serial: string | null;
+  quantity: number;
+  unit_price: number;
+  tax_percent: number;
+  taxable_value: number;
+  tax_amount: number;
+  line_total: number;
+}
+
+export interface InvoiceShopSnapshot {
+  shop_name: string;
+  shop_address: string;
+  shop_phone: string;
+  shop_state: string;
+  gstin: string;
+  terms_text: string;
+  bill_footer_note: string;
+}
+
+export interface InvoiceDetail {
+  invoice: InvoiceRecord;
+  items: InvoiceItemRecord[];
+  summary: BillSummaryResult;
+  shop: InvoiceShopSnapshot;
 }
 
 export interface ShopApi {
@@ -143,6 +224,12 @@ export interface ShopApi {
       state?: string;
       pincode?: string;
     }) => Promise<CustomerItem>;
+  };
+  invoices: {
+    issue: (input: IssueInvoiceInput) => Promise<InvoiceDetail>;
+    getById: (invoiceId: number) => Promise<InvoiceDetail | null>;
+    print: (invoiceId: number) => Promise<{ printed: boolean; failureReason?: string }>;
+    savePdf: (invoiceId: number) => Promise<{ canceled: boolean; filePath: string | null }>;
   };
   settings: {
     getAll: () => Promise<Record<string, string>>;

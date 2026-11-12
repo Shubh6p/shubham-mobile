@@ -177,3 +177,21 @@ export const customerUpsertSchema = z.object({
     .refine((v) => v === '' || /^[1-9]\d{5}$/.test(v), 'Pincode must be 6 digits and cannot start with 0')
 });
 
+export const invoiceLineInputSchema = z.object({
+  productId: z.number().int().positive('Invalid product'),
+  stockItemId: z.number().int().positive().nullable().optional().default(null),
+  unitPricePaise: z.number().int().positive('Selling price must be greater than ₹0'),
+  taxPercent: z
+    .number()
+    .refine((v) => ALLOWED_TAX_RATES.includes(v as 0 | 5 | 12 | 18 | 28), 'GST % must be 0, 5, 12, 18, or 28'),
+  quantity: z.number().int().positive('Quantity must be at least 1')
+});
+
+export const issueInvoiceSchema = z.object({
+  customer: customerUpsertSchema,
+  lines: z.array(invoiceLineInputSchema).min(1, 'Add at least one item to issue an invoice'),
+  paymentMode: z.enum(['cash', 'upi', 'card', 'mixed']),
+  notes: z.string().trim().max(500).optional().default('')
+});
+
+

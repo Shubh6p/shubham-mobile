@@ -19,11 +19,13 @@ import { useToastStore } from '../../stores/toastStore';
 import type {
   CategoryItem,
   InventorySearchItem,
+  InvoiceDetail,
   ProductItem,
   SaveProductResult,
   StockItem
 } from '../../types/api';
 import { CustomerModal } from './CustomerModal';
+import { InvoicePreviewModal } from './InvoicePreviewModal';
 import { UnitPickerModal } from './UnitPickerModal';
 
 const GST_RATE_OPTIONS = [0, 5, 12, 18, 28];
@@ -58,6 +60,8 @@ export function BillingPage() {
   const [showCustomerModal, setShowCustomerModal] = useState(false);
   const [showAddProductModal, setShowAddProductModal] = useState(false);
   const [unitPicker, setUnitPicker] = useState<{ product: ProductItem; units: StockItem[] } | null>(null);
+  const [issuedInvoice, setIssuedInvoice] = useState<{ detail: InvoiceDetail; autoPrint: boolean } | null>(null);
+  const [issuing, setIssuing] = useState(false);
 
   // Product Search Combobox
   const [searchQuery, setSearchQuery] = useState('');
@@ -219,7 +223,8 @@ export function BillingPage() {
     updateLinePriceText(lineId, raw, Number.isFinite(parsed) ? rupeesToPaise(parsed) : null);
   };
 
-  const handleSavePlaceholder = (withPrint: boolean) => {
+  const handleIssueBill = async (withPrint: boolean) => {
+    if (issuing) return;
     if (!customer) {
       showToast('Please select or add customer details first.', 'error');
       setShowCustomerModal(true);
@@ -234,12 +239,40 @@ export function BillingPage() {
       showToast('Every item selling price must be greater than ₹0.', 'error');
       return;
     }
-    showToast(
-      withPrint
-        ? 'Bill preview is ready; atomic invoice saving & A4 printing will be enabled in Phase 5.'
-        : 'Bill math verified; atomic invoice issuing will be enabled in Phase 5.',
-      'info'
-    );
+
+    setIssuing(true);
+    try {
+      const detail = await window.api.invoices.issue({
+        customer: {
+          name: customer.name,
+          phone: customer.phone,
+          village: customer.village ?? '',
+          district: customer.district ?? '',
+          state: customer.state ?? '',
+          pincode: customer.pincode ?? ''
+        },
+        lines: lines.map((l) => ({
+          productId: l.productId,
+          stockItemId: l.stockItemId,
+          unitPricePaise: l.unitPricePaise,
+          taxPercent: l.taxPercent,
+          quantity: l.quantity
+        })),
+        paymentMode,
+        notes: notes.trim()
+      });
+
+      clearBill();
+      setCustomerPromptDone(true);
+      setSearchQuery('');
+      setSearchResults([]);
+      setIssuedInvoice({ detail, autoPrint: withPrint });
+      showToast(`Invoice ${detail.invoice.invoice_no} saved successfully.`, 'success');
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    } finally {
+      setIssuing(false);
+    }
   };
 
   return (
@@ -674,20 +707,22 @@ export function BillingPage() {
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => handleSavePlaceholder(false)}
-            className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-5 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100"
+            disabled={issuing}
+            onClick={() => void handleIssueBill(false)}
+            className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-5 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-60"
           >
             <Save className="h-4 w-4" />
-            <span>Save Bill</span>
+            <span>{issuing ? 'Saving...' : 'Save Bill'}</span>
           </button>
 
           <button
             type="button"
-            onClick={() => handleSavePlaceholder(true)}
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700"
+            disabled={issuing}
+            onClick={() => void handleIssueBill(true)}
+            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-60"
           >
             <Printer className="h-4 w-4" />
-            <span>Save &amp; Print</span>
+            <span>{issuing ? 'Saving...' : 'Save & Print'}</span>
           </button>
         </div>
       </div>
@@ -724,6 +759,17 @@ export function BillingPage() {
           if (unitPicker) {
             addUnitLine(unitPicker.product, unit);
           }
+        }}
+      />
+
+      <InvoicePreviewModal
+        open={Boolean(issuedInvoice)}
+        detail={issuedInvoice?.detail ?? null}
+        autoPrintOnOpen={issuedInvoice?.autoPrint ?? false}
+        onClose={() => setIssuedInvoice(null)}
+        onNewBill={() => {
+          setIssuedInvoice(null);
+          clearBill();
         }}
       />
     </div>

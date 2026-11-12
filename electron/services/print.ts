@@ -1,9 +1,107 @@
-// Phase 1 foundation for print service (implemented in Phase 5)
-export interface PrintHealth {
-  ready: boolean;
+import { app, BrowserWindow, dialog } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import { getInvoiceById } from '../db/repositories/invoices';
+import { getShopLogoDataUrl } from '../db/repositories/settings';
+import { buildInvoiceHtml } from '../lib/invoiceTemplate';
+
+function sanitizeFileName(name: string): string {
+  return name.replace(/[<>:"/\\|?*]/g, '-');
 }
 
-export function getPrintServiceStatus(): PrintHealth {
-  return { ready: true };
+async function createHiddenInvoiceWindow(invoiceId: number): Promise<{
+  win: BrowserWindow;
+  invoiceNo: string;
+}> {
+  const detail = getInvoiceById(invoiceId);
+  if (!detail) {
+    throw new Error('Invoice not found.');
+  }
+  const logoDataUrl = getShopLogoDataUrl();
+  const html = buildInvoiceHtml(detail, logoDataUrl, { previewMode: false });
+
+  const win = new BrowserWindow({
+    show: false,
+    width: 794,
+    height: 1123,
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+
+  await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+
+  return { win, invoiceNo: detail.invoice.invoice_no };
 }
 
+export async function printInvoice(
+  invoiceId: number
+): Promise<{ printed: boolean; failureReason?: string }> {
+  const { win } = await createHiddenInvoiceWindow(invoiceId);
+
+  try {
+    return await new Promise<{ printed: boolean; failureReason?: string }>((resolve) => {
+      win.webContents.print(
+        {
+          silent: false,
+          printBackground: true,
+          pageSize: 'A4',
+          margins: { marginType: 'none' }
+        },
+        (success, failureReason) => {
+          if (success) {
+            resolve({ printed: true });
+          } else {
+            resolve({ printed: false, failureReason: failureReason || 'Print cancelled' });
+          }
+        }
+      );
+    });
+  } finally {
+    if (!win.isDestroyed()) {
+      win.close();
+    }
+  }
+}
+
+export async function saveInvoicePdf(
+  invoiceId: number,
+  parentWindow?: BrowserWindow | null
+): Promise<{ canceled: boolean; filePath: string | null }> {
+  const { win, invoiceNo } = await createHiddenInvoiceWindow(invoiceId);
+
+  try {
+    const billsDir = path.join(app.getPath('documents'), 'ShopBills');
+    fs.mkdirSync(billsDir, { recursive: true });
+    const defaultPath = path.join(billsDir, `${sanitizeFileName(invoiceNo)}.pdf`);
+
+    const dialogOptions: Electron.SaveDialogOptions = {
+      title: 'Save Invoice as PDF',
+      defaultPath,
+      filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
+    };
+
+    const result = parentWindow
+      ? await dialog.showSaveDialog(parentWindow, dialogOptions)
+      : await dialog.showSaveDialog(dialogOptions);
+
+    if (result.canceled || !result.filePath) {
+      return { canceled: true, filePath: null };
+    }
+
+    const pdfBuffer = await win.webContents.printToPDF({
+      pageSize: 'A4',
+      printBackground: true,
+      margins: { top: 0, bottom: 0, left: 0, right: 0 }
+    });
+
+    fs.writeFileSync(result.filePath, pdfBuffer);
+    return { canceled: false, filePath: result.filePath };
+  } finally {
+    if (!win.isDestroyed()) {
+      win.close();
+    }
+  }
+}

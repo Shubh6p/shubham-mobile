@@ -49,3 +49,4 @@ export function findUniqueStateForDistrict(districtName: string): string | null 
 export function getAllDistrictCount(): number {
   return DISTRICTS.length;
 }
+

@@ -1,0 +1,422 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { closeDatabase, openDatabase } from '../electron/db/connection';
+import { runMigrationsAndSeed } from '../electron/db/migrator';
+import { listBrandsByCategory } from '../electron/db/repositories/brands';
+import { listActiveCategories } from '../electron/db/repositories/categories';
+import { getInvoiceById } from '../electron/db/repositories/invoices';
+import { saveProductWithStock, updateProduct } from '../electron/db/repositories/products';
+import { saveSettings } from '../electron/db/repositories/settings';
+import { listStockItemsByProduct } from '../electron/db/repositories/stock';
+import { buildInvoiceHtml, getInvoiceLayoutMode } from '../electron/lib/invoiceTemplate';
+import { getFiscalYearLabel, issueInvoice } from '../electron/services/billing';
+
+function makeValidImei(prefix14: string): string {
+  const digits = prefix14.split('').map(Number);
+  let sum = 0;
+  for (let i = 0; i < 14; i++) {
+    let d = digits[i];
+    if (i % 2 === 1) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+  }
+  const check = (10 - (sum % 10)) % 10;
+  return `${prefix14}${check}`;
+}
+
+describe('Phase 5 Invoice Issuing, Numbering, Rollback & Print Template', () => {
+  const tempDirs: string[] = [];
+
+  afterEach(() => {
+    closeDatabase();
+    for (const dir of tempDirs) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    tempDirs.length = 0;
+  });
+
+  function setupDbWithShopSettings() {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shop-app-inv-'));
+    tempDirs.push(tmpDir);
+    const dbPath = path.join(tmpDir, 'shop.db');
+    const db = openDatabase(dbPath);
+    const migrationsDir = path.resolve(__dirname, '..', 'electron', 'db', 'migrations');
+    runMigrationsAndSeed(db, migrationsDir);
+
+    saveSettings({
+      shop_name: 'SHUBHAM MOBILE',
+      shop_address: 'Bus Stand, Basopatti, Madhubani, Bihar, PIN Code 847225',
+      shop_phone: '9934072665',
+      shop_state: 'Bihar',
+      gstin: '10BDSPP7152G1ZF',
+      invoice_prefix: 'INV',
+      default_tax_percent: 18,
+      default_payment_mode: 'cash',
+      low_stock_default: 2,
+      terms_text: 'Goods Once Sold Will Not Be Taken Back.\nProducts under warranty will be covered from authorised service centre.',
+      bill_footer_note: 'Thank you for shopping at Shubham Mobile!'
+    });
+
+    return db;
+  }
+
+  it('generates April-March fiscal year labels and gapless sequential invoice numbers', () => {
+    expect(getFiscalYearLabel(new Date('2026-04-01T10:00:00'))).toBe('2026-27');
+    expect(getFiscalYearLabel(new Date('2027-03-31T23:59:00'))).toBe('2026-27');
+    expect(getFiscalYearLabel(new Date('2027-04-01T00:01:00'))).toBe('2027-28');
+
+    setupDbWithShopSettings();
+    const cats = listActiveCategories();
+    const chargers = cats.find((c) => c.type === 'accessory')!;
+    const chargerRes = saveProductWithStock({
+      categoryId: chargers.id,
+      name: 'Fast Charger 33W',
+      pricePaise: 100000,
+      taxPercent: 18,
+      trackMode: 'quantity',
+      quantity: 20
+    });
+
+    const cust = {
+      name: 'Amit Kumar',
+      phone: '9876543210',
+      village: 'Basopatti',
+      district: 'Madhubani',
+      state: 'Bihar',
+      pincode: '847225'
+    };
+
+    const inv1 = issueInvoice(
+      {
+        customer: cust,
+        lines: [{ productId: chargerRes.product.id, unitPricePaise: 100000, taxPercent: 18, quantity: 1 }],
+        paymentMode: 'cash'
+      },
+      new Date('2026-05-10T11:30:00')
+    );
+    expect(inv1.invoice.invoice_no).toBe('INV-2026-27-00001');
+
+    const inv2 = issueInvoice(
+      {
+        customer: cust,
+        lines: [{ productId: chargerRes.product.id, unitPricePaise: 100000, taxPercent: 18, quantity: 1 }],
+        paymentMode: 'upi'
+      },
+      new Date('2027-02-15T14:00:00')
+    );
+    expect(inv2.invoice.invoice_no).toBe('INV-2026-27-00002');
+
+    // New fiscal year resets counter cleanly at 00001
+    const inv3 = issueInvoice(
+      {
+        customer: cust,
+        lines: [{ productId: chargerRes.product.id, unitPricePaise: 100000, taxPercent: 18, quantity: 1 }],
+        paymentMode: 'card'
+      },
+      new Date('2027-04-02T09:15:00')
+    );
+    expect(inv3.invoice.invoice_no).toBe('INV-2027-28-00001');
+  });
+
+  it('issues invoice atomically, updates unit/quantity stock, preserves snapshots, and rejects sold IMEIs', () => {
+    setupDbWithShopSettings();
+    const cats = listActiveCategories();
+    const phonesCat = cats.find((c) => c.type === 'phone')!;
+    const chargerCat = cats.find((c) => c.type === 'accessory')!;
+    const brands = listBrandsByCategory(phonesCat.id);
+    const realme = brands.find((b) => b.name === 'Realme')!;
+
+    const imeiA = makeValidImei('35492859016774');
+    const imeiB = makeValidImei('35492859016775');
+
+    const unit1 = saveProductWithStock({
+      categoryId: phonesCat.id,
+      brandId: realme.id,
+      name: 'Realme Narzo 60',
+      colour: 'Black',
+      ram: '8 GB',
+      storage: '128 GB',
+      pricePaise: 2000000,
+      taxPercent: 18,
+      trackMode: 'unit',
+      imei1: imeiA
+    });
+
+    const unit2 = saveProductWithStock({
+      categoryId: phonesCat.id,
+      brandId: realme.id,
+      name: 'Realme Narzo 60',
+      colour: 'Black',
+      ram: '8 GB',
+      storage: '128 GB',
+      pricePaise: 2000000,
+      taxPercent: 18,
+      trackMode: 'unit',
+      imei1: imeiB
+    });
+
+    const charger = saveProductWithStock({
+      categoryId: chargerCat.id,
+      name: 'Type-C Cable',
+      colour: 'White',
+      pricePaise: 30000,
+      taxPercent: 18,
+      trackMode: 'quantity',
+      quantity: 5
+    });
+
+    // Sell unit1 at negotiated price 19,500.00 + 2 cables
+    const issued = issueInvoice({
+      customer: {
+        name: 'Brahmadev Yadav',
+        phone: '8434453673',
+        village: 'Kundal Madhiya',
+        district: 'Madhubani',
+        state: 'Bihar',
+        pincode: '847240'
+      },
+      lines: [
+        {
+          productId: unit1.product.id,
+          stockItemId: unit1.stockItem!.id,
+          unitPricePaise: 1950000,
+          taxPercent: 18,
+          quantity: 1
+        },
+        {
+          productId: charger.product.id,
+          stockItemId: null,
+          unitPricePaise: 30000,
+          taxPercent: 18,
+          quantity: 2
+        }
+      ],
+      paymentMode: 'mixed',
+      notes: 'Cash + UPI'
+    });
+
+    expect(issued.invoice.invoice_no).toBe('INV-2026-27-00001');
+    expect(issued.invoice.grand_total).toBe(2010000);
+    expect(issued.invoice.igst).toBe(0);
+    expect(issued.items).toHaveLength(2);
+    expect(issued.items[0].imei_or_serial).toBe(imeiA);
+
+    // Check stock state
+    const stockUnits = listStockItemsByProduct(unit1.product.id);
+    const soldUnit = stockUnits.find((u) => u.id === unit1.stockItem!.id)!;
+    const stillInStockUnit = stockUnits.find((u) => u.id === unit2.stockItem!.id)!;
+    expect(soldUnit.status).toBe('sold');
+    expect(soldUnit.sold_invoice_id).toBe(issued.invoice.id);
+    expect(stillInStockUnit.status).toBe('in_stock');
+
+    // Editing product price afterward must NOT alter the historical invoice
+    updateProduct({
+      id: unit1.product.id,
+      name: 'Realme Narzo 60 Pro',
+      colour: 'Blue',
+      ram: '12 GB',
+      storage: '256 GB',
+      pricePaise: 2500000,
+      taxPercent: 18,
+      lowStockLimit: 2
+    });
+    const historical = getInvoiceById(issued.invoice.id)!;
+    expect(historical.items[0].unit_price).toBe(1950000);
+    expect(historical.items[0].description).toContain('Realme Narzo 60 Black');
+
+    // Trying to bill already-sold IMEI must be rejected and leave counter at 1
+    expect(() =>
+      issueInvoice({
+        customer: {
+          name: 'Another Customer',
+          phone: '9123456789',
+          district: 'Madhubani',
+          state: 'Bihar'
+        },
+        lines: [
+          {
+            productId: unit1.product.id,
+            stockItemId: unit1.stockItem!.id,
+            unitPricePaise: 2000000,
+            taxPercent: 18,
+            quantity: 1
+          }
+        ],
+        paymentMode: 'cash'
+      })
+    ).toThrow('This item is no longer available.');
+
+    // Billing the remaining in_stock IMEI inter-state (Jharkhand) gets gapless number 00002 + IGST
+    const inv2 = issueInvoice({
+      customer: {
+        name: 'Jharkhand Buyer',
+        phone: '9123456780',
+        district: 'Ranchi',
+        state: 'Jharkhand',
+        pincode: '834001'
+      },
+      lines: [
+        {
+          productId: unit1.product.id,
+          stockItemId: unit2.stockItem!.id,
+          unitPricePaise: 2000000,
+          taxPercent: 18,
+          quantity: 1
+        }
+      ],
+      paymentMode: 'upi'
+    });
+    expect(inv2.invoice.invoice_no).toBe('INV-2026-27-00002');
+    expect(inv2.invoice.cgst).toBe(0);
+    expect(inv2.invoice.sgst).toBe(0);
+    expect(inv2.invoice.igst).toBe(305085);
+  });
+
+  it('rolls back invoice, counter, customer, and stock completely if any step inside transaction fails', () => {
+    const db = setupDbWithShopSettings();
+    const cats = listActiveCategories();
+    const phonesCat = cats.find((c) => c.type === 'phone')!;
+    const chargerCat = cats.find((c) => c.type === 'accessory')!;
+    const brands = listBrandsByCategory(phonesCat.id);
+    const samsung = brands.find((b) => b.name === 'Samsung')!;
+
+    const phone = saveProductWithStock({
+      categoryId: phonesCat.id,
+      brandId: samsung.id,
+      name: 'Galaxy A15',
+      colour: 'Blue',
+      ram: '6 GB',
+      storage: '128 GB',
+      pricePaise: 1500000,
+      taxPercent: 18,
+      trackMode: 'unit',
+      imei1: makeValidImei('35888811000001')
+    });
+
+    const charger = saveProductWithStock({
+      categoryId: chargerCat.id,
+      name: 'Samsung 25W Adapter',
+      pricePaise: 120000,
+      taxPercent: 18,
+      trackMode: 'quantity',
+      quantity: 4
+    });
+
+    // Inject mid-transaction failure after customer upsert, counter increment & invoices row insert
+    db.exec(`
+      CREATE TEMP TRIGGER fail_invoice_item_insert
+      BEFORE INSERT ON invoice_items
+      BEGIN
+        SELECT RAISE(ABORT, 'Simulated mid-transaction disk failure');
+      END;
+    `);
+
+    expect(() =>
+      issueInvoice({
+        customer: {
+          name: 'Rollback Customer',
+          phone: '9988776655',
+          district: 'Madhubani',
+          state: 'Bihar',
+          pincode: '847225'
+        },
+        lines: [
+          {
+            productId: phone.product.id,
+            stockItemId: phone.stockItem!.id,
+            unitPricePaise: 1500000,
+            taxPercent: 18,
+            quantity: 1
+          },
+          {
+            productId: charger.product.id,
+            stockItemId: null,
+            unitPricePaise: 120000,
+            taxPercent: 18,
+            quantity: 2
+          }
+        ],
+        paymentMode: 'cash'
+      })
+    ).toThrow('Simulated mid-transaction disk failure');
+
+    db.exec('DROP TRIGGER fail_invoice_item_insert;');
+
+    // Nothing should be half-saved
+    const invCount = (db.prepare('SELECT COUNT(*) AS cnt FROM invoices').get() as { cnt: number }).cnt;
+    const custCount = (db.prepare('SELECT COUNT(*) AS cnt FROM customers').get() as { cnt: number }).cnt;
+    const counterCount = (db.prepare('SELECT COUNT(*) AS cnt FROM invoice_counters').get() as { cnt: number }).cnt;
+    const stockRow = db.prepare('SELECT status, sold_invoice_id FROM stock_items WHERE id = ?').get(phone.stockItem!.id) as {
+      status: string;
+      sold_invoice_id: number | null;
+    };
+    const qtyRow = db.prepare('SELECT quantity FROM products WHERE id = ?').get(charger.product.id) as {
+      quantity: number;
+    };
+
+    expect(invCount).toBe(0);
+    expect(custCount).toBe(0);
+    expect(counterCount).toBe(0);
+    expect(stockRow.status).toBe('in_stock');
+    expect(stockRow.sold_invoice_id).toBeNull();
+    expect(qtyRow.quantity).toBe(4);
+  });
+
+  it('builds half-A4 print layout up to 8 lines and full/multi-page A4 above 8 lines', () => {
+    expect(getInvoiceLayoutMode(1)).toBe('half-a4');
+    expect(getInvoiceLayoutMode(8)).toBe('half-a4');
+    expect(getInvoiceLayoutMode(9)).toBe('full-a4');
+    expect(getInvoiceLayoutMode(25)).toBe('full-a4');
+    expect(getInvoiceLayoutMode(26)).toBe('multi-page-a4');
+
+    setupDbWithShopSettings();
+    const cats = listActiveCategories();
+    const chargerCat = cats.find((c) => c.type === 'accessory')!;
+    const charger = saveProductWithStock({
+      categoryId: chargerCat.id,
+      name: 'Fast Charger',
+      pricePaise: 100000,
+      taxPercent: 18,
+      trackMode: 'quantity',
+      quantity: 50
+    });
+
+    const issued = issueInvoice({
+      customer: {
+        name: 'Print Test Customer',
+        phone: '9000011111',
+        village: 'Basopatti',
+        district: 'Madhubani',
+        state: 'Bihar',
+        pincode: '847225'
+      },
+      lines: [{ productId: charger.product.id, unitPricePaise: 100000, taxPercent: 18, quantity: 1 }],
+      paymentMode: 'cash'
+    });
+
+    const halfHtml = buildInvoiceHtml(issued, null);
+    expect(halfHtml).toContain('@page {');
+    expect(halfHtml).toContain('size: A4 portrait;');
+    expect(halfHtml).toContain('height: 148.5mm;');
+    expect(halfHtml).toContain('SHUBHAM MOBILE');
+    expect(halfHtml).toContain('10BDSPP7152G1ZF');
+    expect(halfHtml).toContain('INV-2026-27-00001');
+    expect(halfHtml).toContain('₹ One Thousand Only');
+
+    // Simulate 12-item bill -> must switch to full-a4 layout
+    const twelveLineDetail = {
+      ...issued,
+      items: Array.from({ length: 12 }, (_, idx) => ({
+        ...issued.items[0],
+        id: idx + 1,
+        description: `Item ${idx + 1}`
+      }))
+    };
+    const fullHtml = buildInvoiceHtml(twelveLineDetail, null);
+    expect(fullHtml).toContain('class="sheet full-a4"');
+  });
+});
