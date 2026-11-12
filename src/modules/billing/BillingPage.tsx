@@ -1,20 +1,731 @@
-import { Receipt } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Edit3,
+  Plus,
+  Printer,
+  Receipt,
+  Save,
+  Search,
+  Trash2,
+  UserPlus,
+  X
+} from 'lucide-react';
+import { ProductForm } from '../../components/ProductForm';
+import { getErrorMessage } from '../../lib/errors';
+import { calculateBillSummary } from '../../lib/gst';
+import { formatInr, rupeesToPaise } from '../../lib/money';
+import { useBillingStore, type PaymentMode } from '../../stores/billingStore';
+import { useToastStore } from '../../stores/toastStore';
+import type {
+  CategoryItem,
+  InventorySearchItem,
+  ProductItem,
+  SaveProductResult,
+  StockItem
+} from '../../types/api';
+import { CustomerModal } from './CustomerModal';
+import { UnitPickerModal } from './UnitPickerModal';
+
+const GST_RATE_OPTIONS = [0, 5, 12, 18, 28];
 
 export function BillingPage() {
+  const showToast = useToastStore((s) => s.showToast);
+
+  const {
+    customer,
+    customerPromptDone,
+    lines,
+    paymentMode,
+    notes,
+    setCustomer,
+    setCustomerPromptDone,
+    addUnitLine,
+    addQuantityLine,
+    updateLinePriceText,
+    updateLineTaxPercent,
+    updateLineQuantity,
+    removeLine,
+    setPaymentMode,
+    setNotes,
+    clearBill
+  } = useBillingStore();
+
+  const [shopState, setShopState] = useState('Bihar');
+  const [defaultTaxPercent, setDefaultTaxPercent] = useState(18);
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
+
+  // Modals
+  const [showCustomerModal, setShowCustomerModal] = useState(false);
+  const [showAddProductModal, setShowAddProductModal] = useState(false);
+  const [unitPicker, setUnitPicker] = useState<{ product: ProductItem; units: StockItem[] } | null>(null);
+
+  // Product Search Combobox
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchResults, setSearchResults] = useState<InventorySearchItem[]>([]);
+  const [searching, setSearching] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const comboboxRef = useRef<HTMLDivElement>(null);
+
+  // Load shop settings & categories
+  useEffect(() => {
+    void Promise.all([window.api.settings.getAll(), window.api.categories.list()]).then(
+      ([settings, cats]) => {
+        if (settings.shop_state) setShopState(settings.shop_state);
+        const tax = Number.parseFloat(settings.default_tax_percent ?? '18');
+        if (Number.isFinite(tax)) setDefaultTaxPercent(tax);
+        if (
+          settings.default_payment_mode === 'cash' ||
+          settings.default_payment_mode === 'upi' ||
+          settings.default_payment_mode === 'card' ||
+          settings.default_payment_mode === 'mixed'
+        ) {
+          setPaymentMode(settings.default_payment_mode);
+        }
+        setCategories(cats);
+      }
+    );
+  }, [setPaymentMode]);
+
+  // Open customer popup first when entering Sleek Bill without a customer
+  useEffect(() => {
+    if (!customer && !customerPromptDone) {
+      setShowCustomerModal(true);
+    }
+  }, [customer, customerPromptDone]);
+
+  // F2 focuses product search on the bill screen (Section 12)
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        setSearchOpen(true);
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, []);
+
+  // Close product dropdown on outside click
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (comboboxRef.current && !comboboxRef.current.contains(e.target as Node)) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  // Live debounced inventory search (150ms)
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setSearchResults([]);
+      setSearching(false);
+      return;
+    }
+
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      window.api.products
+        .search(trimmed)
+        .then((rows) => setSearchResults(rows))
+        .catch((err) => showToast(getErrorMessage(err), 'error'))
+        .finally(() => setSearching(false));
+    }, 150);
+
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, showToast]);
+
+  const billSummary = useMemo(
+    () =>
+      calculateBillSummary({
+        lines: lines.map((l) => ({
+          unitPricePaise: l.unitPricePaise,
+          quantity: l.quantity,
+          taxPercent: l.taxPercent
+        })),
+        shopState,
+        customerState: customer?.state
+      }),
+    [lines, shopState, customer?.state]
+  );
+
+  const handleSelectSearchItem = async (item: InventorySearchItem) => {
+    if (item.stock_count <= 0) {
+      showToast('This product is out of stock.', 'error');
+      return;
+    }
+
+    setSearchOpen(false);
+    setSearchQuery('');
+
+    if (item.track_mode === 'quantity') {
+      const existingLine = lines.find((l) => l.productId === item.id && l.trackMode === 'quantity');
+      if (existingLine && existingLine.quantity >= item.stock_count) {
+        showToast(`Only ${item.stock_count} unit(s) available in stock.`, 'error');
+        return;
+      }
+      addQuantityLine(item);
+      return;
+    }
+
+    // Unit-tracked item (phone or serial-tracked accessory)
+    const allUnits = await window.api.stock.listByProduct(item.id);
+    const usedIds = new Set(lines.map((l) => l.stockItemId).filter((id): id is number => id !== null));
+    const availableUnits = allUnits.filter((u) => u.status === 'in_stock' && !usedIds.has(u.id));
+
+    if (availableUnits.length === 0) {
+      showToast('All in-stock units for this product are already on the bill.', 'error');
+      return;
+    }
+
+    // If user typed/scanned a specific available IMEI or S/N, jump straight to that unit
+    if (item.matched_stock_item_id && item.matched_stock_status === 'in_stock') {
+      const matched = availableUnits.find((u) => u.id === item.matched_stock_item_id);
+      if (matched) {
+        addUnitLine(item, matched);
+        return;
+      }
+    }
+
+    if (availableUnits.length === 1) {
+      addUnitLine(item, availableUnits[0]);
+      return;
+    }
+
+    setUnitPicker({ product: item, units: availableUnits });
+  };
+
+  const handleProductCreatedFromBill = (result: SaveProductResult) => {
+    if (result.product.track_mode === 'unit' && result.stockItem) {
+      addUnitLine(result.product, result.stockItem);
+    } else if (result.product.track_mode === 'quantity' && result.product.stock_count > 0) {
+      addQuantityLine(result.product);
+    }
+  };
+
+  const handlePriceInputChange = (lineId: string, raw: string) => {
+    if (raw === '') {
+      updateLinePriceText(lineId, raw, 0);
+      return;
+    }
+    if (!/^\d*(\.\d{0,2})?$/.test(raw)) {
+      return;
+    }
+    const parsed = Number.parseFloat(raw);
+    updateLinePriceText(lineId, raw, Number.isFinite(parsed) ? rupeesToPaise(parsed) : null);
+  };
+
+  const handleSavePlaceholder = (withPrint: boolean) => {
+    if (!customer) {
+      showToast('Please select or add customer details first.', 'error');
+      setShowCustomerModal(true);
+      return;
+    }
+    if (lines.length === 0) {
+      showToast('Add at least one item to the bill.', 'error');
+      searchInputRef.current?.focus();
+      return;
+    }
+    if (lines.some((l) => l.unitPricePaise <= 0)) {
+      showToast('Every item selling price must be greater than ₹0.', 'error');
+      return;
+    }
+    showToast(
+      withPrint
+        ? 'Bill preview is ready; atomic invoice saving & A4 printing will be enabled in Phase 5.'
+        : 'Bill math verified; atomic invoice issuing will be enabled in Phase 5.',
+      'info'
+    );
+  };
+
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xs">
-      <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-          <Receipt className="h-5 w-5" />
+    <div className="flex h-full flex-col gap-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+            <Receipt className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-semibold text-slate-900">Sleek Bill</h1>
+            <p className="text-xs text-slate-500">
+              GST-inclusive billing &bull; Press <kbd className="rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[11px]">F2</kbd> to focus product search
+            </p>
+          </div>
         </div>
-        <div>
-          <h1 className="text-xl font-semibold text-slate-900">Sleek Bill</h1>
-          <p className="text-sm text-slate-500">
-            Billing screen and customer lookup will be implemented in Phase 4 &amp; Phase 5.
-          </p>
+        <span
+          className={`rounded-full px-3 py-1 text-xs font-semibold ${
+            billSummary.isInterState
+              ? 'bg-amber-100 text-amber-800'
+              : 'bg-emerald-100 text-emerald-800'
+          }`}
+        >
+          {billSummary.isInterState
+            ? `Inter-State (IGST) • ${customer?.state}`
+            : `Intra-State (CGST + SGST) • ${shopState}`}
+        </span>
+      </div>
+
+      {/* Main 2-panel workspace */}
+      <div className="grid flex-1 grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* LEFT PANEL: Customer + Product Search + Bill Lines */}
+        <div className="flex flex-col gap-5 lg:col-span-8">
+          {/* Customer Card */}
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            {customer ? (
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Customer</p>
+                <p className="mt-0.5 text-base font-semibold text-slate-900">
+                  {customer.name}{' '}
+                  <span className="ml-2 font-mono text-sm font-normal text-slate-600">{customer.phone}</span>
+                </p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {[customer.village, customer.district, customer.state, customer.pincode]
+                    .filter(Boolean)
+                    .join(', ') || 'No address entered'}
+                </p>
+              </div>
+            ) : (
+              <div>
+                <p className="text-sm font-medium text-slate-700">No customer selected yet</p>
+                <p className="text-xs text-slate-500">Enter customer mobile number &amp; address before saving.</p>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowCustomerModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              {customer ? <Edit3 className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}
+              <span>{customer ? 'Edit' : 'Add Customer'}</span>
+            </button>
+          </div>
+
+          {/* Product Search Combobox with Pinned "+ Add new product" */}
+          <div ref={comboboxRef} className="relative">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                onFocus={() => setSearchOpen(true)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setSearchOpen(true);
+                }}
+                placeholder="Search product, IMEI or S/N (F2)..."
+                className="w-full rounded-2xl border border-slate-300 bg-white py-3 pr-10 pl-10 text-sm text-slate-900 shadow-xs focus:border-indigo-500 focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSearchResults([]);
+                  }}
+                  className="absolute top-1/2 right-3 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-700"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            {searchOpen && (
+              <div className="absolute right-0 left-0 z-30 mt-2 max-h-80 overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl">
+                {/* Always pinned first row */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchOpen(false);
+                    setShowAddProductModal(true);
+                  }}
+                  className="flex w-full items-center gap-2.5 border-b border-slate-200 bg-indigo-50/70 px-4 py-3 text-left text-sm font-semibold text-indigo-700 hover:bg-indigo-100"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>+ Add new product</span>
+                </button>
+
+                {searchQuery.trim().length === 0 ? (
+                  <p className="px-4 py-3 text-xs text-slate-500">
+                    Type a product name, brand, IMEI, or serial number to search inventory.
+                  </p>
+                ) : searching ? (
+                  <p className="px-4 py-3 text-xs text-slate-500">Searching inventory...</p>
+                ) : searchResults.length === 0 ? (
+                  <p className="px-4 py-3 text-xs text-slate-500">No matching products found.</p>
+                ) : (
+                  <ul className="divide-y divide-slate-100">
+                    {searchResults.map((item, idx) => {
+                      const outOfStock = item.stock_count <= 0;
+                      const specs = [item.colour, item.ram, item.storage].filter(Boolean).join(' • ');
+                      return (
+                        <li key={`${item.id}-${item.matched_stock_item_id ?? idx}`}>
+                          <button
+                            type="button"
+                            disabled={outOfStock}
+                            onClick={() => void handleSelectSearchItem(item)}
+                            className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left ${
+                              outOfStock
+                                ? 'cursor-not-allowed bg-slate-50 text-slate-400'
+                                : 'hover:bg-slate-50'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <p className={`truncate text-sm font-medium ${outOfStock ? 'text-slate-400' : 'text-slate-900'}`}>
+                                {[item.brand_name, item.name].filter(Boolean).join(' ')}
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                {specs || item.category_name}
+                                {item.matched_imei1 ? ` • IMEI: ${item.matched_imei1}` : ''}
+                                {item.matched_serial_no ? ` • S/N: ${item.matched_serial_no}` : ''}
+                              </p>
+                            </div>
+                            <div className="shrink-0 text-right">
+                              <p className={`text-sm font-semibold ${outOfStock ? 'text-slate-400' : 'text-slate-900'}`}>
+                                {formatInr(item.price)}
+                              </p>
+                              <p className={`text-xs font-medium ${outOfStock ? 'text-rose-500' : 'text-emerald-700'}`}>
+                                {outOfStock ? 'Out of stock' : `${item.stock_count} in stock`}
+                              </p>
+                            </div>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Bill Line Items */}
+          <div className="flex-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+            {lines.length === 0 ? (
+              <div className="flex h-full min-h-56 flex-col items-center justify-center p-8 text-center">
+                <p className="text-sm font-semibold text-slate-800">No items added to this bill yet</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Search a phone or accessory above, scan an IMEI/barcode, or click <strong>+ Add new product</strong>.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <tr>
+                      <th className="px-4 py-3">Item / IMEI</th>
+                      <th className="w-20 px-3 py-3 text-center">Qty</th>
+                      <th className="w-32 px-3 py-3 text-right">Price (incl.)</th>
+                      <th className="w-24 px-3 py-3 text-center">GST %</th>
+                      <th className="px-3 py-3 text-right">Taxable &amp; GST</th>
+                      <th className="px-4 py-3 text-right">Total</th>
+                      <th className="w-10 px-2 py-3" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {lines.map((line, index) => {
+                      const tax = billSummary.lines[index];
+                      return (
+                        <tr key={line.lineId} className="align-top hover:bg-slate-50/70">
+                          <td className="px-4 py-3">
+                            <p className="font-medium text-slate-900">{line.description}</p>
+                            {line.imeiOrSerial && (
+                              <p className="mt-0.5 font-mono text-xs text-slate-500">
+                                {line.imeiOrSerial}
+                              </p>
+                            )}
+                          </td>
+
+                          <td className="px-3 py-3 text-center">
+                            {line.trackMode === 'unit' ? (
+                              <span className="inline-block rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                                1
+                              </span>
+                            ) : (
+                              <input
+                                type="number"
+                                min={1}
+                                max={line.maxStock}
+                                value={line.quantity}
+                                onChange={(e) => {
+                                  const qty = Number.parseInt(e.target.value, 10);
+                                  if (Number.isFinite(qty)) updateLineQuantity(line.lineId, qty);
+                                }}
+                                className="w-16 rounded-lg border border-slate-300 px-2 py-1 text-center text-sm focus:border-indigo-500 focus:outline-none"
+                              />
+                            )}
+                          </td>
+
+                          <td className="px-3 py-3 text-right">
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={line.priceText}
+                              onChange={(e) => handlePriceInputChange(line.lineId, e.target.value)}
+                              className="w-28 rounded-lg border border-slate-300 px-2.5 py-1 text-right font-mono text-sm focus:border-indigo-500 focus:outline-none"
+                            />
+                          </td>
+
+                          <td className="px-3 py-3 text-center">
+                            <select
+                              value={line.taxPercent}
+                              onChange={(e) =>
+                                updateLineTaxPercent(line.lineId, Number.parseFloat(e.target.value))
+                              }
+                              className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-medium focus:border-indigo-500 focus:outline-none"
+                            >
+                              {GST_RATE_OPTIONS.map((r) => (
+                                <option key={r} value={r}>
+                                  {r}%
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+
+                          <td className="px-3 py-3 text-right text-xs text-slate-600">
+                            <p>Taxable: {formatInr(tax.taxableValuePaise)}</p>
+                            {billSummary.isInterState ? (
+                              <p className="text-slate-500">IGST: {formatInr(tax.igstPaise)}</p>
+                            ) : (
+                              <p className="text-slate-500">
+                                CGST {formatInr(tax.cgstPaise)} + SGST {formatInr(tax.sgstPaise)}
+                              </p>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3 text-right font-semibold text-slate-900">
+                            {formatInr(tax.lineTotalPaise)}
+                          </td>
+
+                          <td className="px-2 py-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => removeLine(line.lineId)}
+                              title="Remove line"
+                              className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT PANEL: Live Bill Summary */}
+        <div className="flex flex-col gap-4 lg:col-span-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+              Live Bill Summary
+            </h2>
+
+            <dl className="mt-4 space-y-2.5 text-sm">
+              <div className="flex justify-between text-slate-600">
+                <dt>Taxable Subtotal</dt>
+                <dd className="font-mono font-medium text-slate-900">
+                  {formatInr(billSummary.subtotalTaxablePaise)}
+                </dd>
+              </div>
+
+              {billSummary.isInterState ? (
+                <div className="flex justify-between text-slate-600">
+                  <dt>IGST</dt>
+                  <dd className="font-mono font-medium text-slate-900">
+                    {formatInr(billSummary.totalIgstPaise)}
+                  </dd>
+                </div>
+              ) : (
+                <>
+                  <div className="flex justify-between text-slate-600">
+                    <dt>CGST</dt>
+                    <dd className="font-mono font-medium text-slate-900">
+                      {formatInr(billSummary.totalCgstPaise)}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <dt>SGST</dt>
+                    <dd className="font-mono font-medium text-slate-900">
+                      {formatInr(billSummary.totalSgstPaise)}
+                    </dd>
+                  </div>
+                </>
+              )}
+
+              <div className="flex justify-between text-slate-600">
+                <dt>Round Off</dt>
+                <dd className="font-mono font-medium text-slate-900">
+                  {formatInr(billSummary.roundOffPaise)}
+                </dd>
+              </div>
+
+              <div className="flex items-baseline justify-between border-t border-slate-200 pt-3">
+                <dt className="text-base font-semibold text-slate-900">Grand Total</dt>
+                <dd className="font-mono text-2xl font-bold text-indigo-600">
+                  {formatInr(billSummary.grandTotalPaise)}
+                </dd>
+              </div>
+            </dl>
+
+            <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700">
+              {billSummary.amountInWords}
+            </p>
+
+            {/* GST Summary by Rate */}
+            {billSummary.rateBreakdown.length > 0 && (
+              <div className="mt-4 border-t border-slate-100 pt-4">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  GST Summary by Rate
+                </p>
+                <table className="w-full text-right text-xs">
+                  <thead className="text-slate-400">
+                    <tr>
+                      <th className="py-1 text-left">Rate</th>
+                      <th className="py-1">Taxable</th>
+                      {billSummary.isInterState ? (
+                        <th className="py-1">IGST</th>
+                      ) : (
+                        <>
+                          <th className="py-1">CGST</th>
+                          <th className="py-1">SGST</th>
+                        </>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-mono text-slate-700">
+                    {billSummary.rateBreakdown.map((b) => (
+                      <tr key={b.taxPercent}>
+                        <td className="py-1.5 text-left font-sans font-medium">{b.taxPercent}%</td>
+                        <td className="py-1.5">{formatInr(b.taxableValuePaise)}</td>
+                        {billSummary.isInterState ? (
+                          <td className="py-1.5">{formatInr(b.igstPaise)}</td>
+                        ) : (
+                          <>
+                            <td className="py-1.5">{formatInr(b.cgstPaise)}</td>
+                            <td className="py-1.5">{formatInr(b.sgstPaise)}</td>
+                          </>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Payment Mode & Notes */}
+            <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-700">Payment Mode</label>
+                <div className="grid grid-cols-4 gap-2">
+                  {(['cash', 'upi', 'card', 'mixed'] as PaymentMode[]).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setPaymentMode(mode)}
+                      className={`rounded-xl border px-2 py-2 text-xs font-semibold uppercase transition-colors ${
+                        paymentMode === mode
+                          ? 'border-indigo-600 bg-indigo-600 text-white'
+                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {mode}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">Bill Notes (Optional)</label>
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Optional reference or remarks"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
         </div>
       </div>
+
+      {/* Bottom Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 shadow-xs">
+        <button
+          type="button"
+          onClick={() => {
+            clearBill();
+            showToast('Bill cleared', 'info');
+          }}
+          className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        >
+          Clear
+        </button>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => handleSavePlaceholder(false)}
+            className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-5 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100"
+          >
+            <Save className="h-4 w-4" />
+            <span>Save Bill</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSavePlaceholder(true)}
+            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700"
+          >
+            <Printer className="h-4 w-4" />
+            <span>Save &amp; Print</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Modals */}
+      <CustomerModal
+        open={showCustomerModal}
+        initialCustomer={customer}
+        defaultState={shopState}
+        onClose={() => {
+          setCustomerPromptDone(true);
+          setShowCustomerModal(false);
+        }}
+        onConfirm={(savedCustomer) => setCustomer(savedCustomer)}
+      />
+
+      {categories.length > 0 && (
+        <ProductForm
+          open={showAddProductModal}
+          onClose={() => setShowAddProductModal(false)}
+          onSaved={handleProductCreatedFromBill}
+          categories={categories}
+          lockCategoryAndBrand={false}
+          defaultTaxPercent={defaultTaxPercent}
+        />
+      )}
+
+      <UnitPickerModal
+        open={Boolean(unitPicker)}
+        product={unitPicker?.product ?? null}
+        units={unitPicker?.units ?? []}
+        onClose={() => setUnitPicker(null)}
+        onSelectUnit={(unit) => {
+          if (unitPicker) {
+            addUnitLine(unitPicker.product, unit);
+          }
+        }}
+      />
     </div>
   );
 }
-

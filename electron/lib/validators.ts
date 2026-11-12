@@ -160,3 +160,20 @@ export const settingsUpdateSchema = z.object({
   bill_footer_note: z.string().trim().max(250).default('')
 });
 
+export const customerUpsertSchema = z.object({
+  name: trimmedNameSchema,
+  phone: z
+    .string()
+    .trim()
+    .regex(/^[6-9]\d{9}$/, 'Mobile number must be 10 digits starting with 6-9'),
+  village: z.string().trim().max(150).optional().default(''),
+  district: z.string().trim().max(100).optional().default(''),
+  state: z.string().trim().max(100).optional().default(''),
+  pincode: z
+    .string()
+    .trim()
+    .optional()
+    .default('')
+    .refine((v) => v === '' || /^[1-9]\d{5}$/.test(v), 'Pincode must be 6 digits and cannot start with 0')
+});
+

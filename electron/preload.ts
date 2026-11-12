@@ -29,6 +29,10 @@ const api = {
       ipcRenderer.invoke('stock:update', input),
     delete: (stockItemId: number) => ipcRenderer.invoke('stock:delete', stockItemId)
   },
+  customers: {
+    findByPhone: (phone: string) => ipcRenderer.invoke('customers:findByPhone', phone),
+    upsert: (input: unknown) => ipcRenderer.invoke('customers:upsert', input)
+  },
   settings: {
     getAll: () => ipcRenderer.invoke('settings:getAll'),
     save: (input: unknown) => ipcRenderer.invoke('settings:save', input),

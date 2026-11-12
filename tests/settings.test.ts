@@ -108,3 +108,4 @@ describe('Phase 3: Settings Repository & Validation', () => {
     expect(getAllSettings().logo_path).toBe('');
   });
 });
+

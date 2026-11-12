@@ -65,6 +65,16 @@ export interface StockItem {
   created_at: string | null;
 }
 
+export interface CustomerItem {
+  id: number;
+  name: string;
+  phone: string;
+  village: string | null;
+  district: string | null;
+  state: string | null;
+  pincode: string | null;
+}
+
 export interface SaveProductInput {
   categoryId: number;
   brandId?: number | null;
@@ -122,6 +132,17 @@ export interface ShopApi {
     listByProduct: (productId: number) => Promise<StockItem[]>;
     update: (input: { id: number; imei1?: string; imei2?: string; serialNo?: string }) => Promise<StockItem>;
     delete: (stockItemId: number) => Promise<void>;
+  };
+  customers: {
+    findByPhone: (phone: string) => Promise<CustomerItem | null>;
+    upsert: (input: {
+      name: string;
+      phone: string;
+      village?: string;
+      district?: string;
+      state?: string;
+      pincode?: string;
+    }) => Promise<CustomerItem>;
   };
   settings: {
     getAll: () => Promise<Record<string, string>>;
