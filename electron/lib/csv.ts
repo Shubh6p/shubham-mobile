@@ -61,3 +61,4 @@ export function buildSalesCsv(rows: SalesRow[]): string {
 
   return `\uFEFF${lines.join('\r\n')}\r\n`;
 }
+

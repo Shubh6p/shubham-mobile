@@ -1,8 +1,11 @@
-import { app, BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow } from 'electron';
 import path from 'node:path';
 import { closeDatabase, openDatabase } from './db/connection';
 import { runMigrationsAndSeed } from './db/migrator';
 import { registerAllIpc } from './ipc';
+import { setStartupStatus } from './ipc/system';
+import { checkExistingDatabaseHealth } from './lib/backupEngine';
+import { performAutoBackupOnStartup } from './services/backup';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -18,19 +21,28 @@ if (!gotTheLock) {
   });
 
   app.whenReady().then(() => {
+    const dbPath = path.join(app.getPath('userData'), 'shop.db');
     try {
-      const dbPath = path.join(app.getPath('userData'), 'shop.db');
+      const health = checkExistingDatabaseHealth(dbPath);
+      if (!health.ok) {
+        throw new Error(health.error || 'Database integrity check failed.');
+      }
+
       const db = openDatabase(dbPath);
       const migrationsDir = path.join(__dirname, 'db', 'migrations');
       runMigrationsAndSeed(db, migrationsDir);
-      registerAllIpc();
-      createMainWindow();
+
+      setStartupStatus({ dbHealthy: true, dbError: null, dbPath });
+      void performAutoBackupOnStartup();
     } catch (error) {
-      const message = error instanceof Error ? error.stack ?? error.message : String(error);
-      console.error('Database Startup Error:', message);
-      dialog.showErrorBox('Database Startup Error', `Failed to initialize shop database.\n\n${message}`);
-      app.quit();
+      closeDatabase();
+      const message = error instanceof Error ? error.message : String(error);
+      console.error('Database Startup Recovery Mode:', message);
+      setStartupStatus({ dbHealthy: false, dbError: message, dbPath });
     }
+
+    registerAllIpc();
+    createMainWindow();
   });
 
   app.on('window-all-closed', () => {
@@ -66,4 +78,3 @@ function createMainWindow(): void {
     mainWindow = null;
   });
 }
-

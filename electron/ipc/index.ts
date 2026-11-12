@@ -1,3 +1,4 @@
+import { registerBackupIpc } from './backup';
 import { registerBrandIpc } from './brands';
 import { registerCategoryIpc } from './categories';
 import { registerCustomerIpc } from './customers';
@@ -9,6 +10,7 @@ import { registerSystemIpc } from './system';
 
 export function registerAllIpc(): void {
   registerSystemIpc();
+  registerBackupIpc();
   registerCategoryIpc();
   registerBrandIpc();
   registerProductIpc();

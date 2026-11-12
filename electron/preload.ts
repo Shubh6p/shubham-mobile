@@ -2,7 +2,16 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 const api = {
   system: {
-    getAppInfo: () => ipcRenderer.invoke('system:getAppInfo')
+    getAppInfo: () => ipcRenderer.invoke('system:getAppInfo'),
+    getStartupStatus: () => ipcRenderer.invoke('system:getStartupStatus')
+  },
+  backup: {
+    getOverview: () => ipcRenderer.invoke('backup:getOverview'),
+    backupNow: () => ipcRenderer.invoke('backup:backupNow'),
+    chooseRestoreFile: () => ipcRenderer.invoke('backup:chooseRestoreFile'),
+    restoreFromFile: (backupFilePath: string) =>
+      ipcRenderer.invoke('backup:restoreFromFile', backupFilePath),
+    resetCorruptDb: () => ipcRenderer.invoke('backup:resetCorruptDb')
   },
   categories: {
     list: () => ipcRenderer.invoke('categories:list'),

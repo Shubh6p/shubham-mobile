@@ -232,9 +232,40 @@ export interface SalesQueryResult {
   summary: SalesSummaryStats;
 }
 
+export interface AutoBackupEntry {
+  fileName: string;
+  filePath: string;
+  sizeBytes: number;
+  modifiedAt: string;
+}
+
+export interface StartupStatus {
+  dbHealthy: boolean;
+  dbError: string | null;
+  dbPath: string;
+  autoBackupDir: string;
+  autoBackups: AutoBackupEntry[];
+}
+
 export interface ShopApi {
   system: {
     getAppInfo: () => Promise<AppInfo>;
+    getStartupStatus: () => Promise<StartupStatus>;
+  };
+  backup: {
+    getOverview: () => Promise<{ autoBackupDir: string; autoBackups: AutoBackupEntry[] }>;
+    backupNow: () => Promise<{ canceled: boolean; filePath: string | null }>;
+    chooseRestoreFile: () => Promise<{
+      canceled: boolean;
+      filePath: string | null;
+      valid: boolean;
+      schemaVersion: number;
+      error?: string;
+    }>;
+    restoreFromFile: (
+      backupFilePath: string
+    ) => Promise<{ safetyCopyPath: string | null; schemaVersion: number }>;
+    resetCorruptDb: () => Promise<{ safetyCopyPath: string | null }>;
   };
   categories: {
     list: () => Promise<CategoryItem[]>;

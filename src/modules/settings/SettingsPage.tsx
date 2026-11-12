@@ -2,11 +2,24 @@ import { useEffect, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { Building2, Database, FileCheck2, ImagePlus, Save, Settings, Trash2 } from 'lucide-react';
+import {
+  Building2,
+  Database,
+  FileCheck2,
+  HardDriveDownload,
+  HardDriveUpload,
+  ImagePlus,
+  Save,
+  Settings,
+  ShieldCheck,
+  Trash2
+} from 'lucide-react';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { INDIAN_STATES } from '../../lib/indianStates';
 import { getErrorMessage } from '../../lib/errors';
+import { formatIndianDateTime } from '../../lib/invoiceTemplate';
 import { useToastStore } from '../../stores/toastStore';
-import type { AppInfo } from '../../types/api';
+import type { AppInfo, AutoBackupEntry } from '../../types/api';
 
 const TAX_OPTIONS = [0, 5, 12, 18, 28];
 
@@ -49,6 +62,13 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
   const showToast = useToastStore((s) => s.showToast);
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
+  const [autoBackupDir, setAutoBackupDir] = useState<string>('');
+  const [autoBackups, setAutoBackups] = useState<AutoBackupEntry[]>([]);
+  const [backingUp, setBackingUp] = useState(false);
+  const [pendingRestore, setPendingRestore] = useState<{ filePath: string; schemaVersion: number } | null>(
+    null
+  );
+  const [restoring, setRestoring] = useState(false);
   const [loading, setLoading] = useState(true);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -80,13 +100,16 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
     async function load() {
       try {
         setLoading(true);
-        const [info, all, logo] = await Promise.all([
+        const [info, all, logo, backupOverview] = await Promise.all([
           window.api.system.getAppInfo(),
           window.api.settings.getAll(),
-          window.api.settings.getLogoDataUrl()
+          window.api.settings.getLogoDataUrl(),
+          window.api.backup.getOverview()
         ]);
         setAppInfo(info);
         setLogoDataUrl(logo);
+        setAutoBackupDir(backupOverview.autoBackupDir);
+        setAutoBackups(backupOverview.autoBackups);
 
         const paymentMode =
           all.default_payment_mode === 'upi' ||
@@ -445,6 +468,84 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
           {appInfo && (
             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
               <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-800">
+                <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                <span>Data Safety &amp; Backups</span>
+              </div>
+
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    disabled={backingUp}
+                    onClick={async () => {
+                      setBackingUp(true);
+                      try {
+                        const res = await window.api.backup.backupNow();
+                        if (!res.canceled && res.filePath) {
+                          const overview = await window.api.backup.getOverview();
+                          setAutoBackups(overview.autoBackups);
+                          showToast(`Backup saved to ${res.filePath}`, 'success');
+                        }
+                      } catch (err) {
+                        showToast(getErrorMessage(err), 'error');
+                      } finally {
+                        setBackingUp(false);
+                      }
+                    }}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-60"
+                  >
+                    <HardDriveUpload className="h-4 w-4" />
+                    <span>{backingUp ? 'Backing up...' : 'Backup Now'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={restoring}
+                    onClick={async () => {
+                      try {
+                        const picked = await window.api.backup.chooseRestoreFile();
+                        if (picked.canceled || !picked.filePath) return;
+                        if (!picked.valid) {
+                          showToast(picked.error || 'Selected file is not a valid backup.', 'error');
+                          return;
+                        }
+                        setPendingRestore({
+                          filePath: picked.filePath,
+                          schemaVersion: picked.schemaVersion
+                        });
+                      } catch (err) {
+                        showToast(getErrorMessage(err), 'error');
+                      }
+                    }}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                  >
+                    <HardDriveDownload className="h-4 w-4" />
+                    <span>Restore Backup</span>
+                  </button>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+                  <p className="font-semibold text-slate-800">
+                    Daily Auto-Backup: Active (last 30 kept)
+                  </p>
+                  {autoBackupDir && (
+                    <p className="mt-1 break-all font-mono text-[11px] text-slate-500">
+                      {autoBackupDir}
+                    </p>
+                  )}
+                  <p className="mt-1.5 text-[11px] text-slate-500">
+                    {autoBackups.length === 0
+                      ? 'No auto-backups recorded yet.'
+                      : `Latest: ${autoBackups[0].fileName} (${formatIndianDateTime(autoBackups[0].modifiedAt).date}) • ${autoBackups.length} file(s)`}
+                  </p>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {appInfo && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+              <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-800">
                 <Database className="h-4 w-4 text-indigo-600" />
                 <span>About &amp; Data Folder</span>
               </div>
@@ -470,6 +571,27 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
           )}
         </div>
       </form>
+
+      <ConfirmDialog
+        open={Boolean(pendingRestore)}
+        title="Restore Database from Backup?"
+        message={`Restore from:\n${pendingRestore?.filePath ?? ''} (schema v${pendingRestore?.schemaVersion ?? '?'})\n\nA safety copy of your current database will be saved automatically, and Shubham Mobile will restart.`}
+        confirmLabel="Restore & Restart"
+        busy={restoring}
+        onCancel={() => !restoring && setPendingRestore(null)}
+        onConfirm={async () => {
+          if (!pendingRestore || restoring) return;
+          setRestoring(true);
+          try {
+            await window.api.backup.restoreFromFile(pendingRestore.filePath);
+            showToast('Backup restored! Restarting app...', 'success');
+          } catch (err) {
+            showToast(getErrorMessage(err), 'error');
+            setRestoring(false);
+            setPendingRestore(null);
+          }
+        }}
+      />
     </div>
   );
 }
