@@ -588,4 +588,110 @@ describe('Phase 5 Invoice Issuing, Numbering, Rollback & Print Template', () => 
       })
     ).toThrow('Cancelled invoices cannot be edited.');
   });
+
+  it('supports adding and removing items during invoice editing with proper stock reconciliation', () => {
+    setupDbWithShopSettings();
+    const cats = listActiveCategories();
+    const phonesCat = cats.find((c) => c.type === 'phone')!;
+    const accCat = cats.find((c) => c.type === 'accessory')!;
+    const brands = listBrandsByCategory(phonesCat.id);
+    const brand = brands[0];
+
+    const imeiX = makeValidImei('86420951372481');
+    const phoneRes = saveProductWithStock({
+      categoryId: phonesCat.id,
+      brandId: brand.id,
+      name: 'Realme 11 Pro',
+      colour: 'Black',
+      pricePaise: 2000000,
+      taxPercent: 18,
+      trackMode: 'unit',
+      imei1: imeiX
+    });
+
+    const chargerRes = saveProductWithStock({
+      categoryId: accCat.id,
+      name: 'Charger Adapter',
+      pricePaise: 50000,
+      taxPercent: 18,
+      trackMode: 'quantity',
+      quantity: 10
+    });
+
+    const cableRes = saveProductWithStock({
+      categoryId: accCat.id,
+      name: 'USB-C Cable',
+      pricePaise: 25000,
+      taxPercent: 18,
+      trackMode: 'quantity',
+      quantity: 15
+    });
+
+    // Initial bill: 1 Phone + 2 Chargers = 20,000 + 1,000 = 21,000 (2,100,000 paise)
+    const initialInv = issueInvoice({
+      customer: { name: 'KISHORE KUMAR', phone: '9876543210' },
+      lines: [
+        {
+          productId: phoneRes.product.id,
+          stockItemId: phoneRes.stockItem!.id,
+          unitPricePaise: 2000000,
+          taxPercent: 18,
+          quantity: 1
+        },
+        {
+          productId: chargerRes.product.id,
+          stockItemId: null,
+          unitPricePaise: 50000,
+          taxPercent: 18,
+          quantity: 2
+        }
+      ],
+      paymentMode: 'cash'
+    });
+
+    expect(initialInv.invoice.grand_total).toBe(2100000);
+    expect(listStockItemsByProduct(phoneRes.product.id)[0].status).toBe('sold');
+    expect(getProductById(chargerRes.product.id)?.quantity).toBe(8);
+
+    // Edit bill: REMOVE the phone (returns to stock), INCREASE charger to 3, and ADD 1 Cable
+    const editedInv = updateInvoice({
+      invoiceId: initialInv.invoice.id,
+      customer: { name: 'KISHORE KUMAR', phone: '9876543210' },
+      lines: [
+        {
+          productId: chargerRes.product.id,
+          stockItemId: null,
+          description: 'Charger Adapter',
+          quantity: 3,
+          unitPricePaise: 50000,
+          taxPercent: 18
+        },
+        {
+          productId: cableRes.product.id,
+          stockItemId: null,
+          description: 'USB-C Cable',
+          quantity: 1,
+          unitPricePaise: 25000,
+          taxPercent: 18
+        }
+      ],
+      paymentMode: 'cash'
+    });
+
+    // 3 * 500 + 1 * 250 = 1,750.00 (175,000 paise)
+    expect(editedInv.invoice.grand_total).toBe(175000);
+    expect(editedInv.items).toHaveLength(2);
+
+    // Stock check:
+    // Phone was removed from invoice -> must be restored to in_stock!
+    const phoneUnitsAfter = listStockItemsByProduct(phoneRes.product.id);
+    expect(phoneUnitsAfter[0].status).toBe('in_stock');
+    expect(phoneUnitsAfter[0].sold_invoice_id).toBeNull();
+
+    // Charger quantity went from 8 to 7 (initial had 2 sold, now 3 sold from 10 total)
+    expect(getProductById(chargerRes.product.id)?.quantity).toBe(7);
+
+    // Cable quantity went from 15 to 14 (1 sold)
+    expect(getProductById(cableRes.product.id)?.quantity).toBe(14);
+  });
 });

@@ -28,6 +28,17 @@ export interface IssueInvoiceInput {
   notes?: string;
 }
 
+export interface UpdateInvoiceLineInput {
+  id?: number;
+  productId?: number;
+  stockItemId?: number | null;
+  description?: string;
+  imeiOrSerial?: string | null;
+  quantity?: number;
+  unitPricePaise: number;
+  taxPercent?: number;
+}
+
 export interface UpdateInvoiceInput {
   invoiceId: number;
   customer: {
@@ -41,10 +52,7 @@ export interface UpdateInvoiceInput {
   paymentMode: 'cash' | 'upi' | 'card' | 'mixed';
   paymentDetails?: string | null;
   notes?: string;
-  lines?: Array<{
-    id: number;
-    unitPricePaise: number;
-  }>;
+  lines?: UpdateInvoiceLineInput[];
 }
 
 interface ProductSnapshotRow {
@@ -557,47 +565,216 @@ export function updateInvoice(rawInput: UpdateInvoiceInput): InvoiceDetail {
 
     const timestamp = new Date().toISOString();
 
-    // If line prices are updated
+    // If lines are updated
     if (parsed.lines && parsed.lines.length > 0) {
-      const updateLinePriceStmt = db.prepare(`
-        UPDATE invoice_items
-        SET unit_price = ?
-        WHERE id = ? AND invoice_id = ?
-      `);
-
-      for (const line of parsed.lines) {
-        updateLinePriceStmt.run(line.unitPricePaise, line.id, parsed.invoiceId);
-      }
-
-      // Re-query all items for the invoice to calculate new tax amounts and totals
-      const items = db
-        .prepare('SELECT id, unit_price, tax_percent, quantity FROM invoice_items WHERE invoice_id = ? ORDER BY id ASC')
+      const currentItems = db
+        .prepare('SELECT * FROM invoice_items WHERE invoice_id = ?')
         .all(parsed.invoiceId) as Array<{
         id: number;
+        invoice_id: number;
+        product_id: number;
+        stock_item_id: number | null;
+        description: string;
+        imei_or_serial: string | null;
+        quantity: number;
         unit_price: number;
         tax_percent: number;
-        quantity: number;
       }>;
 
+      const currentItemsById = new Map(currentItems.map((it) => [it.id, it]));
+
+      // 1. Temporarily release all sold units on this invoice back to in_stock
+      db.prepare(`
+        UPDATE stock_items
+        SET status = 'in_stock', sold_invoice_id = NULL, updated_at = ?
+        WHERE sold_invoice_id = ?
+      `).run(timestamp, parsed.invoiceId);
+
+      // 2. Temporarily restore quantities back to products
+      const restoreQtyStmt = db.prepare(`
+        UPDATE products
+        SET quantity = quantity + ?, updated_at = ?
+        WHERE id = ?
+      `);
+      for (const it of currentItems) {
+        if (it.stock_item_id === null) {
+          restoreQtyStmt.run(it.quantity, timestamp, it.product_id);
+        }
+      }
+
+      // 3. Clear existing invoice_items rows
+      db.prepare('DELETE FROM invoice_items WHERE invoice_id = ?').run(parsed.invoiceId);
+
+      // 4. Resolve and claim each line in the updated list
+      const selectProductStmt = db.prepare(`
+        SELECT p.id, p.name, p.colour, p.ram, p.storage, p.track_mode, p.quantity, p.is_active, b.name AS brand_name
+        FROM products p
+        LEFT JOIN brands b ON b.id = p.brand_id
+        WHERE p.id = ?
+      `);
+      const selectStockStmt = db.prepare(`
+        SELECT id, product_id, imei1, imei2, serial_no, status
+        FROM stock_items
+        WHERE id = ?
+      `);
+
+      interface PreparedLine {
+        productId: number;
+        stockItemId: number | null;
+        trackMode: 'unit' | 'quantity';
+        description: string;
+        imeiOrSerial: string | null;
+        quantity: number;
+        unitPricePaise: number;
+        taxPercent: number;
+      }
+
+      const preparedLines: PreparedLine[] = [];
+      const seenStockIds = new Set<number>();
+
+      for (const line of parsed.lines) {
+        let productId = line.productId;
+        let stockItemId = line.stockItemId ?? null;
+        let description = line.description;
+        let imeiOrSerial = line.imeiOrSerial ?? null;
+        let quantity = line.quantity ?? 1;
+        let taxPercent = line.taxPercent;
+
+        // If line has existing item ID but missing details, inherit from current items
+        if (line.id && !productId) {
+          const orig = currentItemsById.get(line.id);
+          if (orig) {
+            productId = orig.product_id;
+            stockItemId = orig.stock_item_id;
+            description = orig.description;
+            imeiOrSerial = orig.imei_or_serial;
+            quantity = line.quantity ?? orig.quantity;
+            taxPercent = line.taxPercent ?? orig.tax_percent;
+          }
+        }
+
+        if (!productId) {
+          throw new Error('Product is required for each line.');
+        }
+
+        const product = selectProductStmt.get(productId) as ProductSnapshotRow | undefined;
+        if (!product || product.is_active !== 1) {
+          throw new Error('This item is no longer available.');
+        }
+
+        if (!description) {
+          description = buildSnapshotDescription(product);
+        }
+        if (taxPercent === undefined) {
+          taxPercent = 18;
+        }
+
+        if (product.track_mode === 'unit') {
+          if (!stockItemId || quantity !== 1) {
+            throw new Error('Unit-tracked item requires an in-stock unit and quantity of 1.');
+          }
+          if (seenStockIds.has(stockItemId)) {
+            throw new Error('The same IMEI or serial number cannot appear twice on one bill.');
+          }
+          seenStockIds.add(stockItemId);
+
+          const unit = selectStockStmt.get(stockItemId) as StockUnitRow | undefined;
+          if (!unit || unit.product_id !== product.id || unit.status !== 'in_stock') {
+            throw new Error('Selected IMEI / stock unit is no longer available.');
+          }
+
+          if (!imeiOrSerial) {
+            imeiOrSerial = unit.imei1
+              ? unit.imei2
+                ? `${unit.imei1} / ${unit.imei2}`
+                : unit.imei1
+              : unit.serial_no?.trim() || null;
+          }
+
+          preparedLines.push({
+            productId: product.id,
+            stockItemId: unit.id,
+            trackMode: 'unit',
+            description,
+            imeiOrSerial,
+            quantity: 1,
+            unitPricePaise: line.unitPricePaise,
+            taxPercent
+          });
+        } else {
+          preparedLines.push({
+            productId: product.id,
+            stockItemId: null,
+            trackMode: 'quantity',
+            description,
+            imeiOrSerial: null,
+            quantity,
+            unitPricePaise: line.unitPricePaise,
+            taxPercent
+          });
+        }
+      }
+
+      // Check quantities & claim stock
+      const markUnitSoldStmt = db.prepare(`
+        UPDATE stock_items
+        SET status = 'sold', sold_invoice_id = ?, updated_at = ?
+        WHERE id = ? AND status = 'in_stock'
+      `);
+      const decrementQtyStmt = db.prepare(`
+        UPDATE products
+        SET quantity = quantity - ?, updated_at = ?
+        WHERE id = ? AND quantity >= ?
+      `);
+
+      for (const pl of preparedLines) {
+        if (pl.trackMode === 'unit' && pl.stockItemId !== null) {
+          const res = markUnitSoldStmt.run(parsed.invoiceId, timestamp, pl.stockItemId);
+          if (res.changes !== 1) {
+            throw new Error('Selected IMEI or unit is no longer available in stock.');
+          }
+        } else {
+          const res = decrementQtyStmt.run(pl.quantity, timestamp, pl.productId, pl.quantity);
+          if (res.changes !== 1) {
+            throw new Error(`Insufficient stock available for ${pl.description}.`);
+          }
+        }
+      }
+
+      // Recalculate GST summary
       const summary = calculateBillSummary({
-        lines: items.map((it) => ({
-          unitPricePaise: it.unit_price,
-          quantity: it.quantity,
-          taxPercent: it.tax_percent
+        lines: preparedLines.map((l) => ({
+          unitPricePaise: l.unitPricePaise,
+          quantity: l.quantity,
+          taxPercent: l.taxPercent
         })),
         shopState,
         customerState
       });
 
-      const updateItemTaxStmt = db.prepare(`
-        UPDATE invoice_items
-        SET taxable_value = ?, tax_amount = ?, line_total = ?
-        WHERE id = ?
+      const insertItemStmt = db.prepare(`
+        INSERT INTO invoice_items (
+          invoice_id, product_id, stock_item_id, description, imei_or_serial,
+          quantity, unit_price, tax_percent, taxable_value, tax_amount, line_total
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
-      items.forEach((item, idx) => {
+      preparedLines.forEach((pl, idx) => {
         const tax = summary.lines[idx];
-        updateItemTaxStmt.run(tax.taxableValuePaise, tax.taxAmountPaise, tax.lineTotalPaise, item.id);
+        insertItemStmt.run(
+          parsed.invoiceId,
+          pl.productId,
+          pl.stockItemId,
+          pl.description,
+          pl.imeiOrSerial,
+          pl.quantity,
+          pl.unitPricePaise,
+          pl.taxPercent,
+          tax.taxableValuePaise,
+          tax.taxAmountPaise,
+          tax.lineTotalPaise
+        );
       });
 
       db.prepare(`

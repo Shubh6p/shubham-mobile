@@ -124,8 +124,14 @@ export interface IssueInvoiceInput {
 }
 
 export interface UpdateInvoiceLineInput {
-  id: number;
+  id?: number;
+  productId?: number;
+  stockItemId?: number | null;
+  description?: string;
+  imeiOrSerial?: string | null;
+  quantity?: number;
   unitPricePaise: number;
+  taxPercent?: number;
 }
 
 export interface UpdateInvoiceInput {

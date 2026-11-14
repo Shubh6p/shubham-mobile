@@ -196,8 +196,14 @@ export const issueInvoiceSchema = z.object({
 });
 
 export const updateInvoiceLineSchema = z.object({
-  id: z.number().int().positive('Invalid invoice item ID'),
-  unitPricePaise: z.number().int().positive('Selling price must be greater than ₹0')
+  id: z.number().int().positive().optional(),
+  productId: z.number().int().positive().optional(),
+  stockItemId: z.number().int().positive().nullable().optional().default(null),
+  description: z.string().trim().optional(),
+  imeiOrSerial: z.string().trim().nullable().optional().default(null),
+  quantity: z.number().int().positive().optional(),
+  unitPricePaise: z.number().int().positive('Selling price must be greater than ₹0'),
+  taxPercent: z.number().optional()
 });
 
 export const updateInvoiceSchema = z.object({
@@ -206,7 +212,7 @@ export const updateInvoiceSchema = z.object({
   paymentMode: z.enum(['cash', 'upi', 'card', 'mixed']),
   paymentDetails: z.string().trim().max(2000).optional().nullable().default(null),
   notes: z.string().trim().max(500).optional().default(''),
-  lines: z.array(updateInvoiceLineSchema).optional()
+  lines: z.array(updateInvoiceLineSchema).min(1, 'Invoice must have at least one item').optional()
 });
 
 export const cancelInvoiceSchema = z.object({
