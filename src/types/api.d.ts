@@ -259,7 +259,11 @@ export interface ShopApi {
     getStartupStatus: () => Promise<StartupStatus>;
   };
   backup: {
-    getOverview: () => Promise<{ autoBackupDir: string; autoBackups: AutoBackupEntry[] }>;
+    getOverview: () => Promise<{
+      autoBackupDir: string;
+      autoBackups: AutoBackupEntry[];
+      lastAutoBackupTime?: string | null;
+    }>;
     backupNow: () => Promise<{ canceled: boolean; filePath: string | null }>;
     chooseRestoreFile: () => Promise<{
       canceled: boolean;
@@ -324,6 +328,7 @@ export interface ShopApi {
       state?: string;
       pincode?: string;
     }) => Promise<CustomerItem>;
+    delete: (customerId: number) => Promise<{ id: number; deleted: boolean }>;
   };
   invoices: {
     issue: (input: IssueInvoiceInput) => Promise<InvoiceDetail>;

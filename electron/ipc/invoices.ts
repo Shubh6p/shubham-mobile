@@ -2,10 +2,13 @@ import { BrowserWindow, ipcMain } from 'electron';
 import { getInvoiceById, querySales, type SalesFilterInput } from '../db/repositories/invoices';
 import { cancelInvoice, deleteInvoice, issueInvoice, type IssueInvoiceInput } from '../services/billing';
 import { exportSalesCsv, printInvoice, saveInvoicePdf } from '../services/print';
+import { triggerAutoBackup } from '../services/backup';
 
 export function registerInvoiceIpc(): void {
   ipcMain.handle('invoices:issue', (_event, input: IssueInvoiceInput) => {
-    return issueInvoice(input);
+    const res = issueInvoice(input);
+    triggerAutoBackup();
+    return res;
   });
 
   ipcMain.handle('invoices:getById', (_event, invoiceId: number) => {
@@ -17,11 +20,15 @@ export function registerInvoiceIpc(): void {
   });
 
   ipcMain.handle('invoices:cancel', (_event, input: { invoiceId: number; reason: string }) => {
-    return cancelInvoice(input);
+    const res = cancelInvoice(input);
+    triggerAutoBackup();
+    return res;
   });
 
   ipcMain.handle('invoices:delete', (_event, invoiceId: number) => {
-    return deleteInvoice(invoiceId);
+    const res = deleteInvoice(invoiceId);
+    triggerAutoBackup();
+    return res;
   });
 
   ipcMain.handle('invoices:print', (_event, invoiceId: number) => {

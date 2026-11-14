@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Award, Edit2, MapPin, Phone, Search, Users, X } from 'lucide-react';
+import { Award, Edit2, MapPin, Phone, Search, Trash2, Users, X } from 'lucide-react';
 import { CustomerModal } from '../billing/CustomerModal';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { getErrorMessage } from '../../lib/errors';
 import { formatInr } from '../../lib/money';
 import { useToastStore } from '../../stores/toastStore';
@@ -15,6 +16,8 @@ export function CustomersPage() {
   const [loading, setLoading] = useState(true);
   const [defaultState, setDefaultState] = useState('Bihar');
   const [editingCustomer, setEditingCustomer] = useState<CustomerWithStats | null>(null);
+  const [confirmDeleteCustomer, setConfirmDeleteCustomer] = useState<CustomerWithStats | null>(null);
+  const [deletingCustomer, setDeletingCustomer] = useState(false);
 
   const loadCustomers = useCallback(async (queryText: string) => {
     try {
@@ -216,14 +219,25 @@ export function CustomersPage() {
                       {formatInr(cust.total_spent)}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setEditingCustomer(cust)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        <Edit2 className="h-3.5 w-3.5" />
-                        <span>Edit</span>
-                      </button>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setEditingCustomer(cust)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          <Edit2 className="h-3.5 w-3.5" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteCustomer(cust)}
+                          title={`Delete ${cust.name}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50/70 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -239,6 +253,57 @@ export function CustomersPage() {
         defaultState={defaultState}
         onClose={() => setEditingCustomer(null)}
         onConfirm={(saved) => void handleCustomerSaved(saved)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteCustomer)}
+        title={`Delete customer "${confirmDeleteCustomer?.name}"?`}
+        message={
+          confirmDeleteCustomer && confirmDeleteCustomer.invoice_count > 0
+            ? `Cannot delete this customer because they have ${confirmDeleteCustomer.invoice_count} existing bill(s). You must delete or cancel their bills first.`
+            : 'Are you sure you want to permanently delete this customer record?'
+        }
+        confirmLabel="Delete Customer"
+        busy={deletingCustomer}
+        onCancel={() => setConfirmDeleteCustomer(null)}
+        onConfirm={async () => {
+          if (!confirmDeleteCustomer) return;
+          if (confirmDeleteCustomer.invoice_count > 0) {
+            showToast(
+              `Cannot delete customer with ${confirmDeleteCustomer.invoice_count} existing bill(s).`,
+              'error'
+            );
+            setConfirmDeleteCustomer(null);
+            return;
+          }
+          const customerToDelete = confirmDeleteCustomer;
+          try {
+            setDeletingCustomer(true);
+            await window.api.customers.delete(customerToDelete.id);
+            setConfirmDeleteCustomer(null);
+            await loadCustomers(search);
+            showToast(`Deleted customer "${customerToDelete.name}"`, 'success', {
+              durationMs: 5000,
+              actionLabel: 'Undo',
+              onAction: async () => {
+                await window.api.customers.upsert({
+                  name: customerToDelete.name,
+                  phone: customerToDelete.phone,
+                  village: customerToDelete.village ?? undefined,
+                  district: customerToDelete.district ?? undefined,
+                  state: customerToDelete.state ?? undefined,
+                  pincode: customerToDelete.pincode ?? undefined
+                });
+                await loadCustomers(search);
+                showToast(`Restored customer "${customerToDelete.name}"`, 'info');
+              }
+            });
+          } catch (err) {
+            showToast(getErrorMessage(err), 'error');
+          } finally {
+            setDeletingCustomer(false);
+          }
+        }}
       />
     </div>
   );

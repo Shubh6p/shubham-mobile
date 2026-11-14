@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron';
 import { archiveBrand, createBrand, listBrandsByCategory, restoreBrand } from '../db/repositories/brands';
+import { triggerAutoBackup } from '../services/backup';
 
 export function registerBrandIpc(): void {
   ipcMain.handle('brands:listByCategory', (_event, categoryId: number) => {
@@ -7,14 +8,19 @@ export function registerBrandIpc(): void {
   });
 
   ipcMain.handle('brands:create', (_event, input: { categoryId: number; name: string }) => {
-    return createBrand(input);
+    const res = createBrand(input);
+    triggerAutoBackup();
+    return res;
   });
 
   ipcMain.handle('brands:archive', (_event, brandId: number) => {
     archiveBrand(brandId);
+    triggerAutoBackup();
   });
 
   ipcMain.handle('brands:restore', (_event, brandId: number) => {
-    return restoreBrand(brandId);
+    const res = restoreBrand(brandId);
+    triggerAutoBackup();
+    return res;
   });
 }

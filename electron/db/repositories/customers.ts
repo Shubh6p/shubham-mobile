@@ -114,3 +114,30 @@ export function upsertCustomer(rawInput: CustomerUpsertInput): CustomerRecord {
 
   return db.prepare('SELECT * FROM customers WHERE id = ?').get(Number(info.lastInsertRowid)) as CustomerRecord;
 }
+
+export function deleteCustomer(customerId: number): { id: number; deleted: boolean } {
+  if (!Number.isInteger(customerId) || customerId <= 0) {
+    throw new Error('Invalid customer ID.');
+  }
+  const db = getDb();
+  const existing = db
+    .prepare('SELECT id, name FROM customers WHERE id = ?')
+    .get(customerId) as { id: number; name: string } | undefined;
+
+  if (!existing) {
+    throw new Error('Customer not found.');
+  }
+
+  const invoiceCount = db
+    .prepare('SELECT COUNT(*) AS cnt FROM invoices WHERE customer_id = ?')
+    .get(customerId) as { cnt: number };
+
+  if (invoiceCount.cnt > 0) {
+    throw new Error(
+      `Cannot delete customer "${existing.name}" because they have ${invoiceCount.cnt} associated bill(s). Delete or cancel those bills first.`
+    );
+  }
+
+  const res = db.prepare('DELETE FROM customers WHERE id = ?').run(customerId);
+  return { id: customerId, deleted: res.changes > 0 };
+}

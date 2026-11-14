@@ -73,20 +73,49 @@ export async function chooseAndValidateRestoreFile(parentWindow?: BrowserWindow 
   };
 }
 
+let autoBackupTimeout: NodeJS.Timeout | null = null;
+let lastAutoBackupTimestamp: string | null = null;
+
+export function triggerAutoBackup(): void {
+  if (autoBackupTimeout) {
+    clearTimeout(autoBackupTimeout);
+  }
+  autoBackupTimeout = setTimeout(() => {
+    autoBackupTimeout = null;
+    const db = getDb();
+    if (!db) return;
+    const now = new Date();
+    const backupsDir = getAutoBackupsDir();
+    runDailyAutoBackup(db, backupsDir, now, 30, true)
+      .then(() => {
+        lastAutoBackupTimestamp = now.toISOString();
+      })
+      .catch((err) => {
+        console.error('Triggered auto-backup failed:', err);
+      });
+  }, 1000); // 1 second debounce
+}
+
 export function getBackupOverview(): {
   autoBackupDir: string;
   autoBackups: AutoBackupEntry[];
+  lastAutoBackupTime: string | null;
 } {
   const dir = getAutoBackupsDir();
+  const backups = listAutoBackups(dir);
+  const latestBackupTime = backups.length > 0 ? backups[0].modifiedAt : null;
   return {
     autoBackupDir: dir,
-    autoBackups: listAutoBackups(dir)
+    autoBackups: backups,
+    lastAutoBackupTime: lastAutoBackupTimestamp || latestBackupTime
   };
 }
 
 export async function performAutoBackupOnStartup(): Promise<void> {
   try {
-    await runDailyAutoBackup(getDb(), getAutoBackupsDir(), new Date(), 30);
+    const now = new Date();
+    await runDailyAutoBackup(getDb(), getAutoBackupsDir(), now, 30);
+    lastAutoBackupTimestamp = now.toISOString();
   } catch (err) {
     console.error('Daily auto-backup failed:', err);
   }

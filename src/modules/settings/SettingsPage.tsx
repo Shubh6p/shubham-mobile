@@ -64,6 +64,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
   const [autoBackupDir, setAutoBackupDir] = useState<string>('');
   const [autoBackups, setAutoBackups] = useState<AutoBackupEntry[]>([]);
+  const [lastAutoBackupTime, setLastAutoBackupTime] = useState<string | null>(null);
   const [backingUp, setBackingUp] = useState(false);
   const [pendingRestore, setPendingRestore] = useState<{ filePath: string; schemaVersion: number } | null>(
     null
@@ -86,12 +87,12 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
       shop_phone: '9934072665',
       shop_state: 'Bihar',
       gstin: '10BDSPP7152G1ZF',
-      invoice_prefix: 'INV',
+      invoice_prefix: 'SM',
       default_tax_percent: 18,
       default_payment_mode: 'cash',
       low_stock_default: 2,
       terms_text:
-        'Goods Once Sold Will Not Be Taken Back.\nProducts under warranty will be covered from authorised service centre.',
+        'Goods Once Sold Will Not Be Taken Back.\nProducts under warranty will be covered from authorised service centre.\nThis is a computer generated bill signature is not required.',
       bill_footer_note: 'Thank you for shopping with SHUBHAM MOBILE!'
     }
   });
@@ -110,6 +111,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
         setLogoDataUrl(logo);
         setAutoBackupDir(backupOverview.autoBackupDir);
         setAutoBackups(backupOverview.autoBackups);
+        setLastAutoBackupTime(backupOverview.lastAutoBackupTime ?? null);
 
         const paymentMode =
           all.default_payment_mode === 'upi' ||
@@ -124,13 +126,13 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
           shop_phone: all.shop_phone || '9934072665',
           shop_state: all.shop_state || 'Bihar',
           gstin: all.gstin || '10BDSPP7152G1ZF',
-          invoice_prefix: all.invoice_prefix || 'INV',
+          invoice_prefix: all.invoice_prefix || 'SM',
           default_tax_percent: Number.parseInt(all.default_tax_percent || '18', 10) || 18,
           default_payment_mode: paymentMode,
           low_stock_default: Number.parseInt(all.low_stock_default || '2', 10) || 2,
           terms_text:
             all.terms_text ??
-            'Goods Once Sold Will Not Be Taken Back.\nProducts under warranty will be covered from authorised service centre.',
+            'Goods Once Sold Will Not Be Taken Back.\nProducts under warranty will be covered from authorised service centre.\nThis is a computer generated bill signature is not required.',
           bill_footer_note: all.bill_footer_note ?? 'Thank you for shopping with SHUBHAM MOBILE!'
         });
       } catch (err) {
@@ -450,7 +452,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
                 <div className="text-right">
                   <p className="text-xs font-bold text-slate-900">TAX INVOICE</p>
                   <p className="mt-0.5 font-mono text-[11px] text-slate-600">
-                    {(previewValues.invoice_prefix || 'INV').toUpperCase()}-2026-27-00001
+                    {(previewValues.invoice_prefix || 'SM').toUpperCase()}-2026-27-00001
                   </p>
                 </div>
               </div>
@@ -484,6 +486,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
                         if (!res.canceled && res.filePath) {
                           const overview = await window.api.backup.getOverview();
                           setAutoBackups(overview.autoBackups);
+                          setLastAutoBackupTime(overview.lastAutoBackupTime ?? null);
                           showToast(`Backup saved to ${res.filePath}`, 'success');
                         }
                       } catch (err) {
@@ -536,8 +539,20 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
                   <p className="mt-1.5 text-[11px] text-slate-500">
                     {autoBackups.length === 0
                       ? 'No auto-backups recorded yet.'
-                      : `Latest: ${autoBackups[0].fileName} (${formatIndianDateTime(autoBackups[0].modifiedAt).date}) • ${autoBackups.length} file(s)`}
+                      : `Latest File: ${autoBackups[0].fileName} • ${autoBackups.length} file(s) kept`}
                   </p>
+                  {lastAutoBackupTime && (
+                    <p className="mt-1 flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      <span>
+                        Auto-backed up till:{' '}
+                        {(() => {
+                          const dt = formatIndianDateTime(lastAutoBackupTime);
+                          return `${dt.date} ${dt.time}`;
+                        })()}
+                      </span>
+                    </p>
+                  )}
                 </div>
               </div>
             </section>

@@ -1,10 +1,12 @@
 import { ipcMain } from 'electron';
 import {
+  deleteCustomer,
   findCustomerByPhone,
   listCustomersWithStats,
   upsertCustomer,
   type CustomerUpsertInput
 } from '../db/repositories/customers';
+import { triggerAutoBackup } from '../services/backup';
 
 export function registerCustomerIpc(): void {
   ipcMain.handle('customers:listWithStats', (_event, query?: string) => {
@@ -16,7 +18,15 @@ export function registerCustomerIpc(): void {
   });
 
   ipcMain.handle('customers:upsert', (_event, input: CustomerUpsertInput) => {
-    return upsertCustomer(input);
+    const res = upsertCustomer(input);
+    triggerAutoBackup();
+    return res;
+  });
+
+  ipcMain.handle('customers:delete', (_event, customerId: number) => {
+    const res = deleteCustomer(customerId);
+    triggerAutoBackup();
+    return res;
   });
 }
 

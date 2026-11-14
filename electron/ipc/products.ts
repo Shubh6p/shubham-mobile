@@ -8,6 +8,7 @@ import {
   updateProduct,
   type SaveProductInput
 } from '../db/repositories/products';
+import { triggerAutoBackup } from '../services/backup';
 
 export function registerProductIpc(): void {
   ipcMain.handle(
@@ -22,7 +23,9 @@ export function registerProductIpc(): void {
   });
 
   ipcMain.handle('products:save', (_event, input: SaveProductInput) => {
-    return saveProductWithStock(input);
+    const res = saveProductWithStock(input);
+    triggerAutoBackup();
+    return res;
   });
 
   ipcMain.handle(
@@ -40,16 +43,21 @@ export function registerProductIpc(): void {
         lowStockLimit: number;
       }
     ) => {
-      return updateProduct(input);
+      const res = updateProduct(input);
+      triggerAutoBackup();
+      return res;
     }
   );
 
   ipcMain.handle('products:archive', (_event, productId: number) => {
     archiveProduct(productId);
+    triggerAutoBackup();
   });
 
   ipcMain.handle('products:restore', (_event, productId: number) => {
-    return restoreProduct(productId);
+    const res = restoreProduct(productId);
+    triggerAutoBackup();
+    return res;
   });
 }
 

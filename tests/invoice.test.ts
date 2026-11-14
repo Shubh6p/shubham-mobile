@@ -173,12 +173,12 @@ describe('Phase 5 Invoice Issuing, Numbering, Rollback & Print Template', () => 
     // Sell unit1 at negotiated price 19,500.00 + 2 cables
     const issued = issueInvoice({
       customer: {
-        name: 'Brahmadev Yadav',
+        name: 'Customer Name',
         phone: '8434453673',
-        village: 'Kundal Madhiya',
+        village: 'Basopatti',
         district: 'Madhubani',
         state: 'Bihar',
-        pincode: '847240'
+        pincode: '847225'
       },
       lines: [
         {

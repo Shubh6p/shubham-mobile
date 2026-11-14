@@ -154,16 +154,18 @@ export async function runDailyAutoBackup(
   db: Database.Database,
   backupsDir: string,
   now: Date = new Date(),
-  maxRetained: number = 30
+  maxRetained: number = 30,
+  force: boolean = false
 ): Promise<{ created: boolean; filePath: string; prunedCount: number }> {
   fs.mkdirSync(backupsDir, { recursive: true });
   const filename = formatAutoBackupFilename(now);
   const filePath = path.join(backupsDir, filename);
 
   let created = false;
-  if (!fs.existsSync(filePath) || fs.statSync(filePath).size === 0) {
+  const fileExists = fs.existsSync(filePath) && fs.statSync(filePath).size > 0;
+  if (!fileExists || force) {
     await backupDatabaseToFile(db, filePath);
-    created = true;
+    created = !fileExists;
   }
 
   const autoFiles = fs

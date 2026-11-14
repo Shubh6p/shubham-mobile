@@ -7,6 +7,7 @@ import {
   saveShopLogoFile,
   type SettingsUpdateInput
 } from '../db/repositories/settings';
+import { triggerAutoBackup } from '../services/backup';
 
 export function registerSettingsIpc(): void {
   ipcMain.handle('settings:getAll', () => {
@@ -14,7 +15,9 @@ export function registerSettingsIpc(): void {
   });
 
   ipcMain.handle('settings:save', (_event, input: SettingsUpdateInput) => {
-    return saveSettings(input);
+    const res = saveSettings(input);
+    triggerAutoBackup();
+    return res;
   });
 
   ipcMain.handle('settings:getLogoDataUrl', () => {

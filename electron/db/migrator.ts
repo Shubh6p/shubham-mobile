@@ -100,12 +100,12 @@ function seedInitialData(db: Database.Database): void {
     insertSetting.run('shop_phone', '9934072665');
     insertSetting.run('shop_state', 'Bihar');
     insertSetting.run('gstin', '10BDSPP7152G1ZF');
-    insertSetting.run('invoice_prefix', 'INV');
+    insertSetting.run('invoice_prefix', 'SM');
     insertSetting.run('default_tax_percent', '18');
     insertSetting.run('default_payment_mode', 'cash');
     insertSetting.run(
       'terms_text',
-      'Goods Once Sold Will Not Be Taken Back.\nProducts under warranty will be covered from authorised service centre.'
+      'Goods Once Sold Will Not Be Taken Back.\nProducts under warranty will be covered from authorised service centre.\nThis is a computer generated bill signature is not required.'
     );
     insertSetting.run('bill_footer_note', 'Thank you for shopping with SHUBHAM MOBILE!');
     insertSetting.run('logo_path', '');

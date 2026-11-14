@@ -46,7 +46,8 @@ const api = {
   customers: {
     listWithStats: (query?: string) => ipcRenderer.invoke('customers:listWithStats', query),
     findByPhone: (phone: string) => ipcRenderer.invoke('customers:findByPhone', phone),
-    upsert: (input: unknown) => ipcRenderer.invoke('customers:upsert', input)
+    upsert: (input: unknown) => ipcRenderer.invoke('customers:upsert', input),
+    delete: (customerId: number) => ipcRenderer.invoke('customers:delete', customerId)
   },
   invoices: {
     issue: (input: unknown) => ipcRenderer.invoke('invoices:issue', input),

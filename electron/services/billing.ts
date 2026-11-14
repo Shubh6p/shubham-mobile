@@ -101,7 +101,7 @@ export function issueInvoice(rawInput: IssueInvoiceInput, now: Date = new Date()
       throw new Error('Shop GSTIN is missing. Please save Shop Settings before issuing a bill.');
     }
     const shopState = settings.shop_state?.trim() || 'Bihar';
-    const invoicePrefix = settings.invoice_prefix?.trim() || 'INV';
+    const invoicePrefix = settings.invoice_prefix?.trim() || 'SM';
 
     const selectProductStmt = db.prepare(`
       SELECT p.id, p.name, p.colour, p.ram, p.storage, p.track_mode, p.quantity, p.is_active, b.name AS brand_name
