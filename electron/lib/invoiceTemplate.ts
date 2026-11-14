@@ -69,6 +69,44 @@ function formatIdentifierLabel(imeiOrSerial: string): string {
   return `S/N: ${imeiOrSerial}`;
 }
 
+function formatPaymentModeHtml(paymentMode: string, paymentDetailsJson: string | null | undefined): string {
+  const modeUpper = (paymentMode || 'cash').toUpperCase();
+  if (!paymentDetailsJson) {
+    return `Payment Mode: <strong>${escapeHtml(modeUpper)}</strong>`;
+  }
+
+  try {
+    const details = JSON.parse(paymentDetailsJson);
+    if (paymentMode === 'upi' && details.upiRrn) {
+      return `Payment Mode: <strong>UPI</strong> &bull; RRN: <strong>${escapeHtml(details.upiRrn)}</strong>`;
+    }
+    if (paymentMode === 'card' && details.cardTxnId) {
+      return `Payment Mode: <strong>CARD</strong> &bull; Txn/RRN: <strong>${escapeHtml(details.cardTxnId)}</strong>`;
+    }
+    if (paymentMode === 'mixed') {
+      const parts: string[] = [];
+      if (typeof details.cashPaise === 'number' && details.cashPaise > 0) {
+        parts.push(`Cash: &#8377; ${formatGrandTotal(details.cashPaise)}`);
+      }
+      if (typeof details.upiPaise === 'number' && details.upiPaise > 0) {
+        const rrnSuffix = details.upiRrn ? ` (RRN: ${escapeHtml(details.upiRrn)})` : '';
+        parts.push(`UPI: &#8377; ${formatGrandTotal(details.upiPaise)}${rrnSuffix}`);
+      }
+      if (typeof details.cardPaise === 'number' && details.cardPaise > 0) {
+        const cardSuffix = details.cardTxnId ? ` (Txn: ${escapeHtml(details.cardTxnId)})` : '';
+        parts.push(`Card: &#8377; ${formatGrandTotal(details.cardPaise)}${cardSuffix}`);
+      }
+      if (parts.length > 0) {
+        return `Payment Mode: <strong>MIXED</strong> &bull; ${parts.join(' | ')}`;
+      }
+    }
+  } catch {
+    return `Payment Mode: <strong>${escapeHtml(modeUpper)}</strong> &bull; ${escapeHtml(paymentDetailsJson)}`;
+  }
+
+  return `Payment Mode: <strong>${escapeHtml(modeUpper)}</strong>`;
+}
+
 export function buildInvoiceHtml(
   detail: InvoiceDetail,
   logoDataUrl: string | null,
@@ -574,7 +612,7 @@ export function buildInvoiceHtml(
               </tr>
             </table>
             <div class="payment-line">
-              Payment Mode: <strong>${escapeHtml(invoice.payment_mode.toUpperCase())}</strong>
+              ${formatPaymentModeHtml(invoice.payment_mode, invoice.payment_details)}
             </div>
           </div>
         </div>

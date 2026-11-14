@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Calendar, ChevronLeft, ChevronRight, FileText, Search, Trash2, X } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Edit2, FileText, Search, Trash2, X } from 'lucide-react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { InvoicePreviewModal } from '../billing/InvoicePreviewModal';
+import { EditInvoiceModal } from './EditInvoiceModal';
 import { getErrorMessage } from '../../lib/errors';
 import { formatIndianDateTime } from '../../lib/invoiceTemplate';
 import { formatInr } from '../../lib/money';
@@ -27,6 +28,7 @@ export function InvoicesPage({ externalInvoiceId, onClearExternalInvoice }: Invo
   const [result, setResult] = useState<SalesQueryResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [previewDetail, setPreviewDetail] = useState<InvoiceDetail | null>(null);
+  const [editDetail, setEditDetail] = useState<InvoiceDetail | null>(null);
   const [confirmDeleteRow, setConfirmDeleteRow] = useState<{ id: number; invoice_no: string } | null>(null);
   const [deletingRow, setDeletingRow] = useState(false);
 
@@ -256,18 +258,39 @@ export function InvoicesPage({ externalInvoiceId, onClearExternalInvoice }: Invo
                       )}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setConfirmDeleteRow({ id: row.id, invoice_no: row.invoice_no });
-                        }}
-                        title={`Delete ${row.invoice_no}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50/70 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        <span>Delete</span>
-                      </button>
+                      <div className="flex items-center justify-end gap-2">
+                        {row.status === 'active' && (
+                          <button
+                            type="button"
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              try {
+                                const d = await window.api.invoices.getById(row.id);
+                                if (d) setEditDetail(d);
+                              } catch (err) {
+                                showToast(getErrorMessage(err), 'error');
+                              }
+                            }}
+                            title={`Edit ${row.invoice_no}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            <Edit2 className="h-3.5 w-3.5 text-teal-600" />
+                            <span>Edit</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setConfirmDeleteRow({ id: row.id, invoice_no: row.invoice_no });
+                          }}
+                          title={`Delete ${row.invoice_no}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50/70 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -324,6 +347,16 @@ export function InvoicesPage({ externalInvoiceId, onClearExternalInvoice }: Invo
         }}
         onInvoiceDeleted={() => {
           setPreviewDetail(null);
+          void loadInvoices();
+        }}
+      />
+
+      <EditInvoiceModal
+        open={Boolean(editDetail)}
+        detail={editDetail}
+        onClose={() => setEditDetail(null)}
+        onSaved={() => {
+          setEditDetail(null);
           void loadInvoices();
         }}
       />

@@ -119,7 +119,29 @@ export interface IssueInvoiceInput {
   };
   lines: IssueInvoiceLineInput[];
   paymentMode: 'cash' | 'upi' | 'card' | 'mixed';
+  paymentDetails?: string | null;
   notes?: string;
+}
+
+export interface UpdateInvoiceLineInput {
+  id: number;
+  unitPricePaise: number;
+}
+
+export interface UpdateInvoiceInput {
+  invoiceId: number;
+  customer: {
+    name: string;
+    phone: string;
+    village?: string;
+    district?: string;
+    state?: string;
+    pincode?: string;
+  };
+  paymentMode: 'cash' | 'upi' | 'card' | 'mixed';
+  paymentDetails?: string | null;
+  notes?: string;
+  lines?: UpdateInvoiceLineInput[];
 }
 
 export interface InvoiceRecord {
@@ -140,6 +162,7 @@ export interface InvoiceRecord {
   round_off: number;
   grand_total: number;
   payment_mode: 'cash' | 'upi' | 'card' | 'mixed';
+  payment_details: string | null;
   notes: string | null;
   status: 'active' | 'cancelled';
   cancelled_reason: string | null;
@@ -332,6 +355,7 @@ export interface ShopApi {
   };
   invoices: {
     issue: (input: IssueInvoiceInput) => Promise<InvoiceDetail>;
+    update: (input: UpdateInvoiceInput) => Promise<InvoiceDetail>;
     getById: (invoiceId: number) => Promise<InvoiceDetail | null>;
     listSales: (filter: SalesFilterInput) => Promise<SalesQueryResult>;
     cancel: (input: { invoiceId: number; reason: string }) => Promise<InvoiceDetail>;

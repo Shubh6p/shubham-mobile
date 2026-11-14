@@ -38,6 +38,13 @@ export function BillingPage() {
     customerPromptDone,
     lines,
     paymentMode,
+    upiRrn,
+    cardTxnId,
+    mixedCashText,
+    mixedUpiText,
+    mixedCardText,
+    mixedUpiRrn,
+    mixedCardTxnId,
     notes,
     setCustomer,
     setCustomerPromptDone,
@@ -48,6 +55,13 @@ export function BillingPage() {
     updateLineQuantity,
     removeLine,
     setPaymentMode,
+    setUpiRrn,
+    setCardTxnId,
+    setMixedCashText,
+    setMixedUpiText,
+    setMixedCardText,
+    setMixedUpiRrn,
+    setMixedCardTxnId,
     setNotes,
     clearBill
   } = useBillingStore();
@@ -240,6 +254,51 @@ export function BillingPage() {
       return;
     }
 
+    let paymentDetailsJson: string | null = null;
+    if (paymentMode === 'upi') {
+      const cleanRrn = upiRrn.trim();
+      if (!cleanRrn) {
+        showToast('UPI RRN / UTR number is required for UPI payment.', 'error');
+        return;
+      }
+      paymentDetailsJson = JSON.stringify({ upiRrn: cleanRrn });
+    } else if (paymentMode === 'card') {
+      const cleanTxn = cardTxnId.trim();
+      if (!cleanTxn) {
+        showToast('Card Txn ID or RRN number is required for Card payment.', 'error');
+        return;
+      }
+      paymentDetailsJson = JSON.stringify({ cardTxnId: cleanTxn });
+    } else if (paymentMode === 'mixed') {
+      const mixedCashPaise = mixedCashText.trim() ? rupeesToPaise(Number.parseFloat(mixedCashText) || 0) : 0;
+      const mixedUpiPaise = mixedUpiText.trim() ? rupeesToPaise(Number.parseFloat(mixedUpiText) || 0) : 0;
+      const mixedCardPaise = mixedCardText.trim() ? rupeesToPaise(Number.parseFloat(mixedCardText) || 0) : 0;
+      const mixedTotalPaise = mixedCashPaise + mixedUpiPaise + mixedCardPaise;
+
+      if (mixedTotalPaise !== billSummary.grandTotalPaise) {
+        showToast(
+          `Mixed payment total (₹${(mixedTotalPaise / 100).toFixed(2)}) must equal invoice grand total (₹${(billSummary.grandTotalPaise / 100).toFixed(2)}).`,
+          'error'
+        );
+        return;
+      }
+      if (mixedUpiPaise > 0 && !mixedUpiRrn.trim()) {
+        showToast('UPI RRN / UTR number is required for the UPI portion.', 'error');
+        return;
+      }
+      if (mixedCardPaise > 0 && !mixedCardTxnId.trim()) {
+        showToast('Card Txn ID or RRN is required for the Card portion.', 'error');
+        return;
+      }
+      paymentDetailsJson = JSON.stringify({
+        cashPaise: mixedCashPaise,
+        upiPaise: mixedUpiPaise,
+        cardPaise: mixedCardPaise,
+        upiRrn: mixedUpiRrn.trim() || undefined,
+        cardTxnId: mixedCardTxnId.trim() || undefined
+      });
+    }
+
     setIssuing(true);
     try {
       const detail = await window.api.invoices.issue({
@@ -259,6 +318,7 @@ export function BillingPage() {
           quantity: l.quantity
         })),
         paymentMode,
+        paymentDetails: paymentDetailsJson,
         notes: notes.trim()
       });
 
@@ -673,6 +733,167 @@ export function BillingPage() {
                       {mode}
                     </button>
                   ))}
+                </div>
+
+                {/* Payment Mode Details */}
+                <div className="mt-2.5">
+                  {paymentMode === 'cash' && (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                      Cash payment &mdash; no reference number required.
+                    </div>
+                  )}
+
+                  {paymentMode === 'upi' && (
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-700">
+                        UPI RRN / UTR Number <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={upiRrn}
+                        onChange={(e) => setUpiRrn(e.target.value)}
+                        placeholder="e.g. 431289123456 (12-digit UTR/RRN)"
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-500 focus:outline-none"
+                      />
+                    </div>
+                  )}
+
+                  {paymentMode === 'card' && (
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-700">
+                        Card Txn ID / RRN <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={cardTxnId}
+                        onChange={(e) => setCardTxnId(e.target.value)}
+                        placeholder="e.g. TXN987654321 / RRN"
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-500 focus:outline-none"
+                      />
+                    </div>
+                  )}
+
+                  {paymentMode === 'mixed' && (() => {
+                    const mixedCashPaise = mixedCashText.trim() ? rupeesToPaise(Number.parseFloat(mixedCashText) || 0) : 0;
+                    const mixedUpiPaise = mixedUpiText.trim() ? rupeesToPaise(Number.parseFloat(mixedUpiText) || 0) : 0;
+                    const mixedCardPaise = mixedCardText.trim() ? rupeesToPaise(Number.parseFloat(mixedCardText) || 0) : 0;
+                    const mixedTotalPaise = mixedCashPaise + mixedUpiPaise + mixedCardPaise;
+                    const remainingPaise = billSummary.grandTotalPaise - mixedTotalPaise;
+
+                    return (
+                      <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-slate-700">Mixed Payment Split</span>
+                          <span
+                            className={
+                              remainingPaise === 0
+                                ? 'font-semibold text-emerald-700'
+                                : 'font-semibold text-amber-700'
+                            }
+                          >
+                            {remainingPaise === 0
+                              ? '✓ Matches total'
+                              : remainingPaise > 0
+                                ? `Remaining: ₹${(remainingPaise / 100).toFixed(2)}`
+                                : `Over: ₹${(Math.abs(remainingPaise) / 100).toFixed(2)}`}
+                          </span>
+                        </div>
+
+                        <div className="space-y-2">
+                          <div>
+                            <div className="mb-0.5 flex items-center justify-between">
+                              <label className="text-[11px] font-medium text-slate-700">Cash Amount (₹)</label>
+                              {remainingPaise > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setMixedCashText(String((mixedCashPaise + remainingPaise) / 100))}
+                                  className="text-[10px] text-teal-700 hover:underline"
+                                >
+                                  + Auto Fill
+                                </button>
+                              )}
+                            </div>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={mixedCashText}
+                              onChange={(e) => setMixedCashText(e.target.value)}
+                              placeholder="0.00"
+                              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-sm focus:border-teal-500 focus:outline-none"
+                            />
+                          </div>
+
+                          <div>
+                            <div className="mb-0.5 flex items-center justify-between">
+                              <label className="text-[11px] font-medium text-slate-700">UPI Amount (₹)</label>
+                              {remainingPaise > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setMixedUpiText(String((mixedUpiPaise + remainingPaise) / 100))}
+                                  className="text-[10px] text-teal-700 hover:underline"
+                                >
+                                  + Auto Fill
+                                </button>
+                              )}
+                            </div>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={mixedUpiText}
+                              onChange={(e) => setMixedUpiText(e.target.value)}
+                              placeholder="0.00"
+                              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-sm focus:border-teal-500 focus:outline-none"
+                            />
+                            {mixedUpiPaise > 0 && (
+                              <div className="mt-1">
+                                <input
+                                  type="text"
+                                  value={mixedUpiRrn}
+                                  onChange={(e) => setMixedUpiRrn(e.target.value)}
+                                  placeholder="UPI RRN / UTR No. *"
+                                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-mono text-xs focus:border-teal-500 focus:outline-none"
+                                />
+                              </div>
+                            )}
+                          </div>
+
+                          <div>
+                            <div className="mb-0.5 flex items-center justify-between">
+                              <label className="text-[11px] font-medium text-slate-700">Card Amount (₹)</label>
+                              {remainingPaise > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setMixedCardText(String((mixedCardPaise + remainingPaise) / 100))}
+                                  className="text-[10px] text-teal-700 hover:underline"
+                                >
+                                  + Auto Fill
+                                </button>
+                              )}
+                            </div>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={mixedCardText}
+                              onChange={(e) => setMixedCardText(e.target.value)}
+                              placeholder="0.00"
+                              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-sm focus:border-teal-500 focus:outline-none"
+                            />
+                            {mixedCardPaise > 0 && (
+                              <div className="mt-1">
+                                <input
+                                  type="text"
+                                  value={mixedCardTxnId}
+                                  onChange={(e) => setMixedCardTxnId(e.target.value)}
+                                  placeholder="Card Txn ID / RRN *"
+                                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-mono text-xs focus:border-teal-500 focus:outline-none"
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 

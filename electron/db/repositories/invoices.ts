@@ -32,6 +32,7 @@ export interface InvoiceRecord {
   round_off: number;
   grand_total: number;
   payment_mode: 'cash' | 'upi' | 'card' | 'mixed';
+  payment_details: string | null;
   notes: string | null;
   status: 'active' | 'cancelled';
   cancelled_reason: string | null;

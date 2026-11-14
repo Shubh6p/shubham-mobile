@@ -3,7 +3,7 @@ import { upsertCustomer } from '../db/repositories/customers';
 import { getInvoiceById, type InvoiceDetail } from '../db/repositories/invoices';
 import { getAllSettings } from '../db/repositories/settings';
 import { calculateBillSummary } from '../lib/gst';
-import { cancelInvoiceSchema, issueInvoiceSchema } from '../lib/validators';
+import { cancelInvoiceSchema, issueInvoiceSchema, updateInvoiceSchema } from '../lib/validators';
 
 export interface IssueInvoiceLineInput {
   productId: number;
@@ -24,7 +24,27 @@ export interface IssueInvoiceInput {
   };
   lines: IssueInvoiceLineInput[];
   paymentMode: 'cash' | 'upi' | 'card' | 'mixed';
+  paymentDetails?: string | null;
   notes?: string;
+}
+
+export interface UpdateInvoiceInput {
+  invoiceId: number;
+  customer: {
+    name: string;
+    phone: string;
+    village?: string;
+    district?: string;
+    state?: string;
+    pincode?: string;
+  };
+  paymentMode: 'cash' | 'upi' | 'card' | 'mixed';
+  paymentDetails?: string | null;
+  notes?: string;
+  lines?: Array<{
+    id: number;
+    unitPricePaise: number;
+  }>;
 }
 
 interface ProductSnapshotRow {
@@ -220,9 +240,9 @@ export function issueInvoice(rawInput: IssueInvoiceInput, now: Date = new Date()
         INSERT INTO invoices (
           invoice_no, customer_id, customer_name, customer_phone, customer_address,
           customer_state, shop_gstin, invoice_date, subtotal, cgst, sgst, igst,
-          discount, round_off, grand_total, payment_mode, notes, status, created_at, updated_at
+          discount, round_off, grand_total, payment_mode, payment_details, notes, status, created_at, updated_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'active', ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 'active', ?, ?)
         `
       )
       .run(
@@ -241,6 +261,7 @@ export function issueInvoice(rawInput: IssueInvoiceInput, now: Date = new Date()
         summary.roundOffPaise,
         summary.grandTotalPaise,
         parsed.paymentMode,
+        parsed.paymentDetails || null,
         parsed.notes || null,
         timestamp,
         timestamp
@@ -500,5 +521,156 @@ export function deleteInvoice(invoiceId: number): DeleteInvoiceResult {
   });
 
   return tx.immediate();
+}
+
+export function updateInvoice(rawInput: UpdateInvoiceInput): InvoiceDetail {
+  const parsed = updateInvoiceSchema.parse(rawInput);
+  const db = getDb();
+
+  const tx = db.transaction((): number => {
+    const existing = db
+      .prepare('SELECT id, invoice_no, customer_id, status FROM invoices WHERE id = ?')
+      .get(parsed.invoiceId) as
+      | { id: number; invoice_no: string; customer_id: number; status: 'active' | 'cancelled' }
+      | undefined;
+
+    if (!existing) {
+      throw new Error('Invoice not found.');
+    }
+    if (existing.status === 'cancelled') {
+      throw new Error('Cancelled invoices cannot be edited.');
+    }
+
+    const settings = getAllSettings();
+    const shopState = settings.shop_state?.trim() || 'Bihar';
+
+    const customer = upsertCustomer(parsed.customer);
+    const customerState = customer.state?.trim() || shopState;
+    const customerAddress = [
+      customer.village?.trim(),
+      customer.district?.trim(),
+      customer.state?.trim(),
+      customer.pincode?.trim() ? `PIN Code ${customer.pincode.trim()}` : ''
+    ]
+      .filter(Boolean)
+      .join(', ');
+
+    const timestamp = new Date().toISOString();
+
+    // If line prices are updated
+    if (parsed.lines && parsed.lines.length > 0) {
+      const updateLinePriceStmt = db.prepare(`
+        UPDATE invoice_items
+        SET unit_price = ?
+        WHERE id = ? AND invoice_id = ?
+      `);
+
+      for (const line of parsed.lines) {
+        updateLinePriceStmt.run(line.unitPricePaise, line.id, parsed.invoiceId);
+      }
+
+      // Re-query all items for the invoice to calculate new tax amounts and totals
+      const items = db
+        .prepare('SELECT id, unit_price, tax_percent, quantity FROM invoice_items WHERE invoice_id = ? ORDER BY id ASC')
+        .all(parsed.invoiceId) as Array<{
+        id: number;
+        unit_price: number;
+        tax_percent: number;
+        quantity: number;
+      }>;
+
+      const summary = calculateBillSummary({
+        lines: items.map((it) => ({
+          unitPricePaise: it.unit_price,
+          quantity: it.quantity,
+          taxPercent: it.tax_percent
+        })),
+        shopState,
+        customerState
+      });
+
+      const updateItemTaxStmt = db.prepare(`
+        UPDATE invoice_items
+        SET taxable_value = ?, tax_amount = ?, line_total = ?
+        WHERE id = ?
+      `);
+
+      items.forEach((item, idx) => {
+        const tax = summary.lines[idx];
+        updateItemTaxStmt.run(tax.taxableValuePaise, tax.taxAmountPaise, tax.lineTotalPaise, item.id);
+      });
+
+      db.prepare(`
+        UPDATE invoices
+        SET customer_id = ?,
+            customer_name = ?,
+            customer_phone = ?,
+            customer_address = ?,
+            customer_state = ?,
+            subtotal = ?,
+            cgst = ?,
+            sgst = ?,
+            igst = ?,
+            round_off = ?,
+            grand_total = ?,
+            payment_mode = ?,
+            payment_details = ?,
+            notes = ?,
+            updated_at = ?
+        WHERE id = ?
+      `).run(
+        customer.id,
+        customer.name,
+        customer.phone,
+        customerAddress || null,
+        customerState,
+        summary.subtotalTaxablePaise,
+        summary.totalCgstPaise,
+        summary.totalSgstPaise,
+        summary.totalIgstPaise,
+        summary.roundOffPaise,
+        summary.grandTotalPaise,
+        parsed.paymentMode,
+        parsed.paymentDetails || null,
+        parsed.notes || null,
+        timestamp,
+        parsed.invoiceId
+      );
+    } else {
+      db.prepare(`
+        UPDATE invoices
+        SET customer_id = ?,
+            customer_name = ?,
+            customer_phone = ?,
+            customer_address = ?,
+            customer_state = ?,
+            payment_mode = ?,
+            payment_details = ?,
+            notes = ?,
+            updated_at = ?
+        WHERE id = ?
+      `).run(
+        customer.id,
+        customer.name,
+        customer.phone,
+        customerAddress || null,
+        customerState,
+        parsed.paymentMode,
+        parsed.paymentDetails || null,
+        parsed.notes || null,
+        timestamp,
+        parsed.invoiceId
+      );
+    }
+
+    return parsed.invoiceId;
+  });
+
+  const updatedId = tx.immediate();
+  const detail = getInvoiceById(updatedId);
+  if (!detail) {
+    throw new Error('Failed to load updated invoice.');
+  }
+  return detail;
 }
 

@@ -12,7 +12,7 @@ import { getProductById, saveProductWithStock, updateProduct } from '../electron
 import { saveSettings } from '../electron/db/repositories/settings';
 import { listStockItemsByProduct } from '../electron/db/repositories/stock';
 import { buildInvoiceHtml, getInvoiceLayoutMode } from '../electron/lib/invoiceTemplate';
-import { deleteInvoice, getFiscalYearLabel, issueInvoice } from '../electron/services/billing';
+import { cancelInvoice, deleteInvoice, getFiscalYearLabel, issueInvoice, updateInvoice } from '../electron/services/billing';
 
 function makeValidImei(prefix14: string): string {
   const digits = prefix14.split('').map(Number);
@@ -496,5 +496,96 @@ describe('Phase 5 Invoice Issuing, Numbering, Rollback & Print Template', () => 
       new Date('2026-05-10T13:00:00')
     );
     expect(invAfter.invoice.invoice_no).toBe('INV-2026-27-00002');
+  });
+
+  it('supports editing an active invoice (customer, payment mode, payment details, item prices) with recalculation', () => {
+    setupDbWithShopSettings();
+    const cats = listActiveCategories();
+    const chargers = cats.find((c) => c.type === 'accessory')!;
+    const charger = saveProductWithStock({
+      categoryId: chargers.id,
+      name: 'FAST CHARGER 33W',
+      pricePaise: 100000,
+      taxPercent: 18,
+      trackMode: 'quantity',
+      quantity: 10
+    });
+
+    const issued = issueInvoice(
+      {
+        customer: {
+          name: 'RAMESH KUMAR',
+          phone: '9876543210',
+          village: 'Basopatti',
+          district: 'Madhubani',
+          state: 'Bihar',
+          pincode: '847225'
+        },
+        lines: [{ productId: charger.product.id, unitPricePaise: 100000, taxPercent: 18, quantity: 2 }],
+        paymentMode: 'upi',
+        paymentDetails: JSON.stringify({ upiRrn: '431289123456' }),
+        notes: 'Initial purchase'
+      },
+      new Date('2026-05-10T10:00:00')
+    );
+
+    expect(issued.invoice.grand_total).toBe(200000);
+    expect(issued.invoice.payment_mode).toBe('upi');
+    expect(issued.invoice.payment_details).toContain('431289123456');
+
+    // Verify invoice HTML displays UPI RRN
+    const htmlUpi = buildInvoiceHtml(issued, null);
+    expect(htmlUpi).toContain('Payment Mode: <strong>UPI</strong>');
+    expect(htmlUpi).toContain('431289123456');
+
+    // Now edit the invoice: update customer name/phone, line item price (negotiated down to ₹900), mode to mixed
+    const updated = updateInvoice({
+      invoiceId: issued.invoice.id,
+      customer: {
+        name: 'RAMESH PRASAD',
+        phone: '9876543211',
+        village: 'Basopatti Ward 3',
+        district: 'Madhubani',
+        state: 'Bihar',
+        pincode: '847225'
+      },
+      lines: [
+        {
+          id: issued.items[0].id,
+          unitPricePaise: 90000
+        }
+      ],
+      paymentMode: 'mixed',
+      paymentDetails: JSON.stringify({
+        cashPaise: 100000,
+        upiPaise: 80000,
+        upiRrn: '999888777666'
+      }),
+      notes: 'Price discounted to 900 per unit'
+    });
+
+    // 2 units * 900 = 1800.00 (180,000 paise)
+    expect(updated.invoice.customer_name).toBe('RAMESH PRASAD');
+    expect(updated.invoice.customer_phone).toBe('9876543211');
+    expect(updated.invoice.grand_total).toBe(180000);
+    expect(updated.invoice.payment_mode).toBe('mixed');
+    expect(updated.invoice.notes).toBe('Price discounted to 900 per unit');
+
+    // Verify template renders mixed breakdown with RRN
+    const htmlMixed = buildInvoiceHtml(updated, null);
+    expect(htmlMixed).toContain('Payment Mode: <strong>MIXED</strong>');
+    expect(htmlMixed).toContain('Cash: &#8377; 1,000');
+    expect(htmlMixed).toContain('UPI: &#8377; 800');
+    expect(htmlMixed).toContain('999888777666');
+
+    // Rejects edits on cancelled invoice
+    cancelInvoice({ invoiceId: issued.invoice.id, reason: 'Customer returned items' });
+    expect(() =>
+      updateInvoice({
+        invoiceId: issued.invoice.id,
+        customer: { name: 'RAMESH PRASAD', phone: '9876543211' },
+        paymentMode: 'cash'
+      })
+    ).toThrow('Cancelled invoices cannot be edited.');
   });
 });

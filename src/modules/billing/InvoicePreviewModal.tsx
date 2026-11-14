@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Ban, FileDown, PlusCircle, Printer, Trash2 } from 'lucide-react';
+import { Ban, Edit3, FileDown, PlusCircle, Printer, Trash2 } from 'lucide-react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Modal } from '../../components/Modal';
 import { getErrorMessage } from '../../lib/errors';
 import { buildInvoiceHtml, getInvoiceLayoutMode } from '../../lib/invoiceTemplate';
 import { useToastStore } from '../../stores/toastStore';
 import type { InvoiceDetail } from '../../types/api';
+import { EditInvoiceModal } from '../invoices/EditInvoiceModal';
 
 interface InvoicePreviewModalProps {
   open: boolean;
@@ -41,6 +42,7 @@ export function InvoicePreviewModal({
   const [cancelling, setCancelling] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
   const autoPrintedInvoiceIdRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -48,6 +50,7 @@ export function InvoicePreviewModal({
       autoPrintedInvoiceIdRef.current = null;
       setShowCancelConfirm(false);
       setShowDeleteConfirm(false);
+      setShowEditModal(false);
       setCancelReason('');
       return;
     }
@@ -190,6 +193,17 @@ export function InvoicePreviewModal({
                 </button>
               )}
 
+              {!isCancelled && (
+                <button
+                  type="button"
+                  onClick={() => setShowEditModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <Edit3 className="h-4 w-4" />
+                  <span>Edit Bill</span>
+                </button>
+              )}
+
               {allowCancel && !isCancelled && (
                 <button
                   type="button"
@@ -314,6 +328,15 @@ export function InvoicePreviewModal({
           } finally {
             setDeleting(false);
           }
+        }}
+      />
+
+      <EditInvoiceModal
+        open={showEditModal}
+        detail={detail}
+        onClose={() => setShowEditModal(false)}
+        onSaved={(updated) => {
+          onInvoiceUpdated?.(updated);
         }}
       />
     </>

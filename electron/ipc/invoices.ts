@@ -1,12 +1,18 @@
 import { BrowserWindow, ipcMain } from 'electron';
 import { getInvoiceById, querySales, type SalesFilterInput } from '../db/repositories/invoices';
-import { cancelInvoice, deleteInvoice, issueInvoice, type IssueInvoiceInput } from '../services/billing';
+import { cancelInvoice, deleteInvoice, issueInvoice, updateInvoice, type IssueInvoiceInput, type UpdateInvoiceInput } from '../services/billing';
 import { exportSalesCsv, printInvoice, saveInvoicePdf } from '../services/print';
 import { triggerAutoBackup } from '../services/backup';
 
 export function registerInvoiceIpc(): void {
   ipcMain.handle('invoices:issue', (_event, input: IssueInvoiceInput) => {
     const res = issueInvoice(input);
+    triggerAutoBackup();
+    return res;
+  });
+
+  ipcMain.handle('invoices:update', (_event, input: UpdateInvoiceInput) => {
+    const res = updateInvoice(input);
     triggerAutoBackup();
     return res;
   });

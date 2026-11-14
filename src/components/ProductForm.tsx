@@ -202,7 +202,7 @@ export function ProductForm({
       const result = await window.api.products.save({
         categoryId: values.categoryId,
         brandId: selectedCategory?.has_brands === 1 ? (values.brandId ?? null) : null,
-        name: values.name.trim(),
+        name: values.name.trim().toUpperCase(),
         colour: values.colour?.trim() || undefined,
         ram: isPhoneStyle ? values.ram?.trim() || undefined : undefined,
         storage: isPhoneStyle ? values.storage?.trim() || undefined : undefined,
@@ -313,9 +313,13 @@ export function ProductForm({
             </label>
             <input
               type="text"
-              placeholder={isPhoneType ? 'e.g. Realme Narzo 60' : 'e.g. 33W SuperVOOC Charger'}
-              {...register('name')}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
+              placeholder={isPhoneType ? 'e.g. REALME NARZO 60' : 'e.g. 33W SUPERVOOC CHARGER'}
+              {...register('name', {
+                onChange: (e) => {
+                  e.target.value = e.target.value.toUpperCase();
+                }
+              })}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm uppercase text-slate-900 focus:border-teal-500 focus:outline-none"
             />
             {errors.name && <p className="mt-1 text-xs text-rose-600">{errors.name.message}</p>}
           </div>

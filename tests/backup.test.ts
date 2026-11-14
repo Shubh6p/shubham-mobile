@@ -82,7 +82,7 @@ describe('Phase 7 Data Safety: Backup, Restore, Auto-Backup Retention & Corrupt 
 
     const validation = validateBackupFile(backupPath);
     expect(validation.valid).toBe(true);
-    expect(validation.schemaVersion).toBe(2);
+    expect(validation.schemaVersion).toBe(3);
 
     // Simulate deleting the live database completely
     closeDatabase();
@@ -98,7 +98,7 @@ describe('Phase 7 Data Safety: Backup, Restore, Auto-Backup Retention & Corrupt 
       safetyDir: backupDir,
       closeActiveDb: closeDatabase
     });
-    expect(restoreRes.schemaVersion).toBe(2);
+    expect(restoreRes.schemaVersion).toBe(3);
     expect(restoreRes.safetyCopyPath).toBeNull(); // Target DB was deleted
 
     // Reopen and verify all data returned

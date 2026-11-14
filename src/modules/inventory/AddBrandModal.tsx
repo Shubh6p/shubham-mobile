@@ -44,8 +44,9 @@ export function AddBrandModal({ open, categoryId, categoryName, onClose, onCreat
   const onSubmit = async (values: FormValues) => {
     setServerError(null);
     try {
-      await window.api.brands.create({ categoryId, name: values.name.trim() });
-      showToast(`Brand "${values.name.trim()}" added`, 'success');
+      const brandName = values.name.trim().toUpperCase();
+      await window.api.brands.create({ categoryId, name: brandName });
+      showToast(`Brand "${brandName}" added`, 'success');
       onCreated();
       onClose();
     } catch (err) {
@@ -66,9 +67,13 @@ export function AddBrandModal({ open, categoryId, categoryName, onClose, onCreat
           <label className="mb-1 block text-xs font-medium text-slate-700">Brand Name *</label>
           <input
             type="text"
-            placeholder="e.g. Nothing, Google Pixel"
-            {...register('name')}
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none"
+            placeholder="e.g. NOTHING, GOOGLE PIXEL"
+            {...register('name', {
+              onChange: (e) => {
+                e.target.value = e.target.value.toUpperCase();
+              }
+            })}
+            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm uppercase text-slate-900 focus:border-teal-500 focus:outline-none"
           />
           {errors.name && <p className="mt-1 text-xs text-rose-600">{errors.name.message}</p>}
         </div>

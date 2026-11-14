@@ -23,6 +23,13 @@ interface BillingState {
   customerPromptDone: boolean;
   lines: BillLineItem[];
   paymentMode: PaymentMode;
+  upiRrn: string;
+  cardTxnId: string;
+  mixedCashText: string;
+  mixedUpiText: string;
+  mixedCardText: string;
+  mixedUpiRrn: string;
+  mixedCardTxnId: string;
   notes: string;
   setCustomer: (customer: CustomerItem | null) => void;
   setCustomerPromptDone: (done: boolean) => void;
@@ -33,6 +40,13 @@ interface BillingState {
   updateLineQuantity: (lineId: string, quantity: number) => void;
   removeLine: (lineId: string) => void;
   setPaymentMode: (mode: PaymentMode) => void;
+  setUpiRrn: (upiRrn: string) => void;
+  setCardTxnId: (cardTxnId: string) => void;
+  setMixedCashText: (text: string) => void;
+  setMixedUpiText: (text: string) => void;
+  setMixedCardText: (text: string) => void;
+  setMixedUpiRrn: (rrn: string) => void;
+  setMixedCardTxnId: (txn: string) => void;
   setNotes: (notes: string) => void;
   clearBill: () => void;
 }
@@ -49,6 +63,13 @@ export const useBillingStore = create<BillingState>((set) => ({
   customerPromptDone: false,
   lines: [],
   paymentMode: 'cash',
+  upiRrn: '',
+  cardTxnId: '',
+  mixedCashText: '',
+  mixedUpiText: '',
+  mixedCardText: '',
+  mixedUpiRrn: '',
+  mixedCardTxnId: '',
   notes: '',
 
   setCustomer: (customer) => set({ customer, customerPromptDone: true }),
@@ -136,6 +157,13 @@ export const useBillingStore = create<BillingState>((set) => ({
     })),
 
   setPaymentMode: (paymentMode) => set({ paymentMode }),
+  setUpiRrn: (upiRrn) => set({ upiRrn }),
+  setCardTxnId: (cardTxnId) => set({ cardTxnId }),
+  setMixedCashText: (mixedCashText) => set({ mixedCashText }),
+  setMixedUpiText: (mixedUpiText) => set({ mixedUpiText }),
+  setMixedCardText: (mixedCardText) => set({ mixedCardText }),
+  setMixedUpiRrn: (mixedUpiRrn) => set({ mixedUpiRrn }),
+  setMixedCardTxnId: (mixedCardTxnId) => set({ mixedCardTxnId }),
   setNotes: (notes) => set({ notes }),
 
   clearBill: () =>
@@ -143,6 +171,13 @@ export const useBillingStore = create<BillingState>((set) => ({
       customer: null,
       customerPromptDone: false,
       lines: [],
+      upiRrn: '',
+      cardTxnId: '',
+      mixedCashText: '',
+      mixedUpiText: '',
+      mixedCardText: '',
+      mixedUpiRrn: '',
+      mixedCardTxnId: '',
       notes: ''
     })
 }));
