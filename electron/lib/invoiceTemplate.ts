@@ -587,7 +587,7 @@ export function buildInvoiceHtml(
             </table>
             <div class="terms-block">
               <div class="note-heading">Note:</div>
-              <p class="terms-text">${escapeHtml(shop.terms_text || 'Goods Once Sold Will Not Be Taken Back.')}</p>
+              <p class="terms-text">${escapeHtml(shop.terms_text || 'Goods Once Sold Will Not Be Taken Back.\nProducts under warranty will be covered from authorised service centre.\nThis is a computer generated bill signature is not required.')}</p>
               ${invoice.notes ? `<div style="margin-top: 2px;"><strong>Remarks:</strong> ${escapeHtml(invoice.notes)}</div>` : ''}
             </div>
           </div>
