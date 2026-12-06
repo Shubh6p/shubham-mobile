@@ -8,13 +8,22 @@ import {
 } from '../db/repositories/invoices';
 import { getShopLogoDataUrl } from '../db/repositories/settings';
 import { buildSalesCsv } from '../lib/csv';
-import { buildInvoiceHtml } from '../lib/invoiceTemplate';
+import { buildInvoiceHtml, type InvoicePageSize } from '../lib/invoiceTemplate';
 
 function sanitizeFileName(name: string): string {
   return name.replace(/[<>:"/\\|?*]/g, '-');
 }
 
-async function createHiddenInvoiceWindow(invoiceId: number): Promise<{
+function getElectronPageSize(size?: InvoicePageSize): 'A4' | 'A5' | 'Letter' {
+  if (size === 'a5') return 'A5';
+  if (size === 'letter') return 'Letter';
+  return 'A4';
+}
+
+async function createHiddenInvoiceWindow(
+  invoiceId: number,
+  pageSize: InvoicePageSize = 'half-a4'
+): Promise<{
   win: BrowserWindow;
   invoiceNo: string;
 }> {
@@ -23,12 +32,16 @@ async function createHiddenInvoiceWindow(invoiceId: number): Promise<{
     throw new Error('Invoice not found.');
   }
   const logoDataUrl = getShopLogoDataUrl();
-  const html = buildInvoiceHtml(detail, logoDataUrl, { previewMode: false });
+  const html = buildInvoiceHtml(detail, logoDataUrl, { previewMode: false, pageSize });
+
+  const isHalfA4 = pageSize === 'half-a4';
+  const isA5 = pageSize === 'a5';
+  const isLetter = pageSize === 'letter';
 
   const win = new BrowserWindow({
     show: false,
-    width: 794,
-    height: 1123,
+    width: isA5 ? 559 : isLetter ? 816 : 794,
+    height: isHalfA4 ? 561 : isA5 ? 794 : isLetter ? 1056 : 1123,
     webPreferences: {
       sandbox: true,
       contextIsolation: true,
@@ -42,9 +55,11 @@ async function createHiddenInvoiceWindow(invoiceId: number): Promise<{
 }
 
 export async function printInvoice(
-  invoiceId: number
+  invoiceId: number,
+  pageSize: InvoicePageSize = 'half-a4'
 ): Promise<{ printed: boolean; failureReason?: string }> {
-  const { win } = await createHiddenInvoiceWindow(invoiceId);
+  const { win } = await createHiddenInvoiceWindow(invoiceId, pageSize);
+  const electronPageSize = getElectronPageSize(pageSize);
 
   try {
     return await new Promise<{ printed: boolean; failureReason?: string }>((resolve) => {
@@ -52,7 +67,7 @@ export async function printInvoice(
         {
           silent: false,
           printBackground: true,
-          pageSize: 'A4',
+          pageSize: electronPageSize,
           margins: { marginType: 'none' }
         },
         (success, failureReason) => {
@@ -73,9 +88,11 @@ export async function printInvoice(
 
 export async function saveInvoicePdf(
   invoiceId: number,
-  parentWindow?: BrowserWindow | null
+  parentWindow?: BrowserWindow | null,
+  pageSize: InvoicePageSize = 'half-a4'
 ): Promise<{ canceled: boolean; filePath: string | null }> {
-  const { win, invoiceNo } = await createHiddenInvoiceWindow(invoiceId);
+  const { win, invoiceNo } = await createHiddenInvoiceWindow(invoiceId, pageSize);
+  const electronPageSize = getElectronPageSize(pageSize);
 
   try {
     const billsDir = path.join(app.getPath('documents'), 'ShopBills');
@@ -97,7 +114,7 @@ export async function saveInvoicePdf(
     }
 
     const pdfBuffer = await win.webContents.printToPDF({
-      pageSize: 'A4',
+      pageSize: electronPageSize,
       printBackground: true,
       margins: { top: 0, bottom: 0, left: 0, right: 0 }
     });

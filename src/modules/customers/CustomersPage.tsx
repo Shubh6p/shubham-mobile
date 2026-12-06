@@ -183,7 +183,7 @@ export function CustomersPage() {
               {search.trim() ? `No customers match "${search.trim()}"` : 'No customers saved yet'}
             </p>
             <p className="mt-1 text-xs text-slate-400">
-              Customers are saved automatically whenever you create a bill in Sleek Bill.
+              Customers are saved automatically whenever you create a bill in Billing.
             </p>
           </div>
         ) : (

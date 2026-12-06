@@ -301,6 +301,8 @@ export interface ShopApi {
       schemaVersion: number;
       error?: string;
     }>;
+    selectDirectory: () => Promise<{ canceled: boolean; dirPath: string | null }>;
+    setAutoBackupDir: (newDir: string) => Promise<string>;
     restoreFromFile: (
       backupFilePath: string
     ) => Promise<{ safetyCopyPath: string | null; schemaVersion: number }>;
@@ -370,8 +372,8 @@ export interface ShopApi {
       deletedCustomer: boolean;
       rolledBackCounter: boolean;
     }>;
-    print: (invoiceId: number) => Promise<{ printed: boolean; failureReason?: string }>;
-    savePdf: (invoiceId: number) => Promise<{ canceled: boolean; filePath: string | null }>;
+    print: (invoiceId: number, pageSize?: 'half-a4' | 'a4' | 'a5' | 'letter') => Promise<{ printed: boolean; failureReason?: string }>;
+    savePdf: (invoiceId: number, pageSize?: 'half-a4' | 'a4' | 'a5' | 'letter') => Promise<{ canceled: boolean; filePath: string | null }>;
     exportCsv: (filter: SalesFilterInput) => Promise<{
       canceled: boolean;
       filePath: string | null;

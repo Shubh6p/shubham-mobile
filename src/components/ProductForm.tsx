@@ -2,12 +2,15 @@ import { useEffect, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { Plus } from 'lucide-react';
 import { Modal } from './Modal';
 import { isValidImei } from '../lib/validators';
 import { paiseToRupees, rupeesToPaise } from '../lib/money';
 import { getErrorMessage } from '../lib/errors';
 import { useToastStore } from '../stores/toastStore';
 import type { BrandItem, CategoryItem, ProductItem, SaveProductResult } from '../types/api';
+import { AddCategoryModal } from '../modules/inventory/AddCategoryModal';
+import { AddBrandModal } from '../modules/inventory/AddBrandModal';
 
 const RAM_OPTIONS = ['2 GB', '3 GB', '4 GB', '6 GB', '8 GB', '12 GB', '16 GB'];
 const STORAGE_OPTIONS = ['32 GB', '64 GB', '128 GB', '256 GB', '512 GB', '1 TB'];
@@ -40,6 +43,7 @@ interface ProductFormProps {
   onClose: () => void;
   onSaved: (result: SaveProductResult) => void;
   categories: CategoryItem[];
+  onCategoryCreated?: (newCategory: CategoryItem) => void;
   initialCategoryId?: number;
   initialBrandId?: number | null;
   lockCategoryAndBrand?: boolean;
@@ -52,6 +56,7 @@ export function ProductForm({
   onClose,
   onSaved,
   categories,
+  onCategoryCreated,
   initialCategoryId,
   initialBrandId,
   lockCategoryAndBrand = false,
@@ -59,11 +64,18 @@ export function ProductForm({
   defaultTaxPercent = 18
 }: ProductFormProps) {
   const showToast = useToastStore((s) => s.showToast);
+  const [internalCategories, setInternalCategories] = useState<CategoryItem[]>(categories);
   const [brands, setBrands] = useState<BrandItem[]>([]);
+  const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
+  const [showAddBrandModal, setShowAddBrandModal] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const fallbackCatId = initialProduct?.category_id ?? initialCategoryId ?? categories[0]?.id ?? 0;
+  useEffect(() => {
+    setInternalCategories(categories);
+  }, [categories]);
+
+  const fallbackCatId = initialProduct?.category_id ?? initialCategoryId ?? internalCategories[0]?.id ?? 0;
 
   const {
     register,
@@ -96,14 +108,14 @@ export function ProductForm({
   const selectedCategoryId = watch('categoryId');
   const selectedBrandIdValue = watch('brandId');
   const trackBySerial = watch('trackBySerial');
-  const selectedCategory = categories.find((c) => c.id === selectedCategoryId);
+  const selectedCategory = internalCategories.find((c) => c.id === selectedCategoryId);
   const isPhoneStyle = selectedCategory?.type === 'phone' || selectedCategory?.has_brands === 1;
   const isPhoneType = selectedCategory?.type === 'phone';
 
   useEffect(() => {
     if (!open) return;
     setServerError(null);
-    const catId = initialProduct?.category_id ?? initialCategoryId ?? categories[0]?.id ?? 0;
+    const catId = initialProduct?.category_id ?? initialCategoryId ?? internalCategories[0]?.id ?? 0;
     reset({
       categoryId: catId,
       brandId: initialProduct?.brand_id ?? initialBrandId ?? null,
@@ -119,7 +131,7 @@ export function ProductForm({
       serialNo: '',
       quantity: '1'
     });
-  }, [open, initialCategoryId, initialBrandId, initialProduct, defaultTaxPercent, categories, reset]);
+  }, [open, initialCategoryId, initialBrandId, initialProduct, defaultTaxPercent, internalCategories, reset]);
 
   useEffect(() => {
     if (!open || !selectedCategory || selectedCategory.has_brands !== 1) {
@@ -152,7 +164,7 @@ export function ProductForm({
         ? initialProduct.brand_id
         : null) ??
       (initialBrandId && brands.some((b) => b.id === initialBrandId) ? initialBrandId : null) ??
-      brands[0].id;
+      null;
     setValue('brandId', preferred);
   }, [open, selectedCategory, brands, initialProduct, initialBrandId, setValue, watch]);
 
@@ -247,6 +259,28 @@ export function ProductForm({
     }
   };
 
+  const handleCategoryCreated = (created?: CategoryItem) => {
+    if (created) {
+      setInternalCategories((prev) => {
+        if (prev.some((c) => c.id === created.id)) return prev;
+        return [...prev, created];
+      });
+      setValue('categoryId', created.id, { shouldValidate: true });
+      setValue('brandId', null);
+      onCategoryCreated?.(created);
+    }
+  };
+
+  const handleBrandCreated = async (created?: BrandItem) => {
+    if (selectedCategory) {
+      const refreshed = await window.api.brands.listByCategory(selectedCategory.id);
+      setBrands(refreshed);
+      if (created) {
+        setValue('brandId', created.id, { shouldValidate: true });
+      }
+    }
+  };
+
   const title = initialProduct
     ? `Add Stock: ${initialProduct.name}`
     : isPhoneType
@@ -254,57 +288,102 @@ export function ProductForm({
       : `Add ${selectedCategory?.name ?? 'Product'}`;
 
   return (
-    <Modal open={open} title={title} onClose={onClose} maxWidthClass="max-w-xl">
-      <form
-        onSubmit={handleSubmit((vals) => submitWithMode(vals, false))}
-        className="space-y-4"
-      >
-        {serverError && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-            {serverError}
-          </div>
-        )}
+    <>
+      <Modal open={open} title={title} onClose={onClose} maxWidthClass="max-w-xl">
+        <form
+          onSubmit={handleSubmit((vals) => submitWithMode(vals, false))}
+          className="space-y-4"
+        >
+          {serverError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+              {serverError}
+            </div>
+          )}
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Category *</label>
-            <select
-              disabled={lockCategoryAndBrand || Boolean(initialProduct)}
-              {...register('categoryId', { valueAsNumber: true })}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none disabled:bg-slate-100"
-            >
-              {categories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.name}
-                </option>
-              ))}
-            </select>
-            {errors.categoryId && <p className="mt-1 text-xs text-rose-600">{errors.categoryId.message}</p>}
-          </div>
-
-          {selectedCategory?.has_brands === 1 && (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Brand *</label>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="block text-xs font-medium text-slate-700">Category *</label>
+                {!lockCategoryAndBrand && !initialProduct && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAddCategoryModal(true)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-600 hover:text-teal-700 hover:underline"
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>Add New Category</span>
+                  </button>
+                )}
+              </div>
               <select
                 disabled={lockCategoryAndBrand || Boolean(initialProduct)}
-                value={selectedBrandIdValue ?? ''}
+                value={selectedCategoryId ?? ''}
                 onChange={(e) => {
                   const raw = e.target.value;
-                  setValue('brandId', raw === '' ? null : Number(raw), { shouldValidate: true });
+                  if (raw === '__add_new__') {
+                    setShowAddCategoryModal(true);
+                    return;
+                  }
+                  const num = Number(raw);
+                  setValue('categoryId', num, { shouldValidate: true });
+                  setValue('brandId', null);
                 }}
                 className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none disabled:bg-slate-100"
               >
-                <option value="">Select brand</option>
-                {brands.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
+                {internalCategories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name}
                   </option>
                 ))}
+                {!lockCategoryAndBrand && !initialProduct && (
+                  <option value="__add_new__">+ Add New Category...</option>
+                )}
               </select>
-              {errors.brandId && <p className="mt-1 text-xs text-rose-600">{errors.brandId.message}</p>}
+              {errors.categoryId && <p className="mt-1 text-xs text-rose-600">{errors.categoryId.message}</p>}
             </div>
-          )}
-        </div>
+
+            {selectedCategory?.has_brands === 1 && (
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <label className="block text-xs font-medium text-slate-700">Brand *</label>
+                  {!lockCategoryAndBrand && !initialProduct && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAddBrandModal(true)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-600 hover:text-teal-700 hover:underline"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>Add New Brand</span>
+                    </button>
+                  )}
+                </div>
+                <select
+                  disabled={lockCategoryAndBrand || Boolean(initialProduct)}
+                  value={selectedBrandIdValue ?? ''}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (raw === '__add_new__') {
+                      setShowAddBrandModal(true);
+                      return;
+                    }
+                    setValue('brandId', raw === '' ? null : Number(raw), { shouldValidate: true });
+                  }}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none disabled:bg-slate-100"
+                >
+                  <option value="">Select brand</option>
+                  {brands.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                  {!lockCategoryAndBrand && !initialProduct && (
+                    <option value="__add_new__">+ Add New Brand...</option>
+                  )}
+                </select>
+                {errors.brandId && <p className="mt-1 text-xs text-rose-600">{errors.brandId.message}</p>}
+              </div>
+            )}
+          </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -497,6 +576,27 @@ export function ProductForm({
         </div>
       </form>
     </Modal>
+
+    {showAddCategoryModal && (
+      <AddCategoryModal
+        open={showAddCategoryModal}
+        onClose={() => setShowAddCategoryModal(false)}
+        onCreated={handleCategoryCreated}
+        zIndexClass="z-60"
+      />
+    )}
+
+    {showAddBrandModal && selectedCategory && (
+      <AddBrandModal
+        open={showAddBrandModal}
+        categoryId={selectedCategory.id}
+        categoryName={selectedCategory.name}
+        onClose={() => setShowAddBrandModal(false)}
+        onCreated={(created) => void handleBrandCreated(created)}
+        zIndexClass="z-60"
+      />
+    )}
+  </>
   );
 }
 

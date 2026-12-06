@@ -6,6 +6,8 @@ import { Modal } from '../../components/Modal';
 import { getErrorMessage } from '../../lib/errors';
 import { useToastStore } from '../../stores/toastStore';
 
+import type { BrandItem } from '../../types/api';
+
 const schema = z.object({
   name: z.string().trim().min(1, 'Brand name is required').max(100, 'Max 100 characters')
 });
@@ -17,10 +19,11 @@ interface AddBrandModalProps {
   categoryId: number;
   categoryName: string;
   onClose: () => void;
-  onCreated: () => void;
+  onCreated: (created?: BrandItem) => void;
+  zIndexClass?: string;
 }
 
-export function AddBrandModal({ open, categoryId, categoryName, onClose, onCreated }: AddBrandModalProps) {
+export function AddBrandModal({ open, categoryId, categoryName, onClose, onCreated, zIndexClass }: AddBrandModalProps) {
   const showToast = useToastStore((s) => s.showToast);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -45,9 +48,9 @@ export function AddBrandModal({ open, categoryId, categoryName, onClose, onCreat
     setServerError(null);
     try {
       const brandName = values.name.trim().toUpperCase();
-      await window.api.brands.create({ categoryId, name: brandName });
+      const created = await window.api.brands.create({ categoryId, name: brandName });
       showToast(`Brand "${brandName}" added`, 'success');
-      onCreated();
+      onCreated(created);
       onClose();
     } catch (err) {
       setServerError(getErrorMessage(err));
@@ -55,7 +58,7 @@ export function AddBrandModal({ open, categoryId, categoryName, onClose, onCreat
   };
 
   return (
-    <Modal open={open} title={`Add Brand to ${categoryName}`} onClose={onClose} maxWidthClass="max-w-md">
+    <Modal open={open} title={`Add Brand to ${categoryName}`} onClose={onClose} maxWidthClass="max-w-md" zIndexClass={zIndexClass}>
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         {serverError && (
           <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">

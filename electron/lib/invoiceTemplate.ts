@@ -1,7 +1,8 @@
 import type { InvoiceDetail } from '../db/repositories/invoices';
-import { formatPlaceOfSupply } from './indianStates';
+import { formatPlaceOfSupplyShort } from './indianStates';
 
 export type InvoiceLayoutMode = 'half-a4' | 'full-a4' | 'multi-page-a4';
+export type InvoicePageSize = 'half-a4' | 'a4' | 'a5' | 'letter';
 
 export function getInvoiceLayoutMode(itemCount: number): InvoiceLayoutMode {
   if (itemCount <= 8) return 'half-a4';
@@ -61,7 +62,6 @@ export function formatIndianDateTime(iso: string): { date: string; time: string 
 }
 
 function formatIdentifierLabel(imeiOrSerial: string): string {
-  // Phones store 15-digit IMEIs (optionally "imei1 / imei2"); accessories store S/N
   const digitsOnly = imeiOrSerial.replace(/[\s/]/g, '');
   if (/^\d{14,32}$/.test(digitsOnly)) {
     return `IMEI NO: ${imeiOrSerial}`;
@@ -107,17 +107,46 @@ function formatPaymentModeHtml(paymentMode: string, paymentDetailsJson: string |
   return `Payment Mode: <strong>${escapeHtml(modeUpper)}</strong>`;
 }
 
+function formatFooterNoteHtml(footerNote: string | undefined | null, shopName: string | undefined | null): string {
+  const custom = (footerNote || '').trim();
+  const shopClean = (shopName || 'SHUBHAM MOBILE').trim().replace(/!+$/, '');
+
+  // If empty or matches standard shopping note (with any spacing/casing)
+  if (!custom || /thank\s*you\s+for\s+shopping/i.test(custom) || /thankyou\s+for\s+shopping/i.test(custom)) {
+    return `<div class="footer-note">
+      <div class="footer-note-sub">Thankyou for shopping with</div>
+      <div class="footer-note-shop">${escapeHtml(shopClean)}!</div>
+    </div>`;
+  }
+
+  // If custom multi-line or single-line note
+  const lines = custom.split('\n').map((l) => l.trim()).filter(Boolean);
+  if (lines.length > 1) {
+    return `<div class="footer-note">
+      <div class="footer-note-sub">${escapeHtml(lines[0])}</div>
+      <div class="footer-note-shop">${escapeHtml(lines.slice(1).join(' '))}</div>
+    </div>`;
+  }
+
+  return `<div class="footer-note"><div class="footer-note-sub">${escapeHtml(custom)}</div></div>`;
+}
+
 export function buildInvoiceHtml(
   detail: InvoiceDetail,
   logoDataUrl: string | null,
-  options?: { previewMode?: boolean }
+  options?: { previewMode?: boolean; pageSize?: InvoicePageSize }
 ): string {
   const { invoice, items, summary, shop } = detail;
-  const layoutMode = getInvoiceLayoutMode(items.length);
   const previewMode = Boolean(options?.previewMode);
-  const isHalf = layoutMode === 'half-a4';
+  const pageSize: InvoicePageSize = options?.pageSize ?? 'half-a4';
   const isInter = summary.isInterState;
   const { date, time } = formatIndianDateTime(invoice.invoice_date);
+
+  // Layout sizing
+  const isHalfA4 = pageSize === 'half-a4';
+  const isA5 = pageSize === 'a5';
+  const isLetter = pageSize === 'letter';
+  const isCompact = isHalfA4 || isA5;
 
   const initials = (shop.shop_name || 'SM')
     .split(/\s+/)
@@ -132,30 +161,59 @@ export function buildInvoiceHtml(
 
   const totalQty = items.reduce((acc, it) => acc + it.quantity, 0);
 
+  const rawWords = (summary.amountInWords || '').trim();
+  const cleanAmountWords = rawWords.startsWith('₹') ? rawWords : `₹ ${rawWords}`;
+
+  // Format customer address lines
+  const rawAddr = (invoice.customer_address || '').trim();
+  let addressLines = rawAddr ? rawAddr.split('\n').map((l) => l.trim()).filter(Boolean) : [];
+  if (addressLines.length === 1 && addressLines[0].includes(',')) {
+    const parts = addressLines[0].split(',').map((p) => p.trim());
+    if (parts.length >= 2) {
+      const cityIdx = Math.max(1, parts.length - 2);
+      addressLines = [parts.slice(0, cityIdx).join(', '), parts.slice(cityIdx).join(', ')];
+    }
+  }
+
+  // Build items rows
   const itemRowsHtml = items
     .map((item, idx) => {
       const lineTax = summary.lines[idx];
       const taxablePerUnit = Math.round(item.taxable_value / Math.max(1, item.quantity));
-      const subLine = item.imei_or_serial
-        ? `<div class="item-sub">${escapeHtml(formatIdentifierLabel(item.imei_or_serial))}</div>`
+
+      // Resolve Title, Colour, IMEI
+      let title = item.description;
+      let colour = item.product_colour?.trim();
+      if (item.product_name) {
+        title = [item.brand_name, item.product_name].filter(Boolean).join(' ');
+      } else if (colour) {
+        title = item.description.replace(new RegExp(`\\b${colour}\\b`, 'i'), '').trim();
+      }
+
+      title = title.toUpperCase();
+      const colourLine = colour ? `<div class="item-meta">COLOUR: ${escapeHtml(colour.toUpperCase())}</div>` : '';
+      const imeiLine = item.imei_or_serial
+        ? `<div class="item-meta">${escapeHtml(formatIdentifierLabel(item.imei_or_serial))}</div>`
         : '';
+
+      const hsnCode = '8517';
 
       const taxCols = isInter
         ? `<td class="num col-alt">${formatMoney2(lineTax?.igstPaise ?? 0)}</td>`
-        : `<td class="num col-alt">${formatMoney2(lineTax?.cgstPaise ?? 0)}</td>
-           <td class="num">${formatMoney2(lineTax?.sgstPaise ?? 0)}</td>`;
+        : `<td class="num">${formatMoney2(lineTax?.cgstPaise ?? 0)}</td>
+           <td class="num col-alt">${formatMoney2(lineTax?.sgstPaise ?? 0)}</td>`;
 
       return `
-        <tr>
+        <tr class="item-row">
           <td class="ctr">${idx + 1}</td>
-          <td class="desc col-alt">
-            <div class="item-title">${escapeHtml(item.description)}</div>
-            ${subLine}
+          <td class="desc">
+            <div class="item-title">${escapeHtml(title)}</div>
+            ${colourLine}
+            ${imeiLine}
           </td>
-          <td class="num">${item.quantity}</td>
+          <td class="ctr col-alt">${hsnCode}</td>
+          <td class="num">${item.quantity.toFixed(2)}</td>
           <td class="num col-alt">${formatMoney2(taxablePerUnit)}</td>
-          <td class="num">${formatMoney2(item.taxable_value)}</td>
-          <td class="ctr col-alt">${item.tax_percent}%</td>
           ${taxCols}
           <td class="num amt">${formatMoney2(item.line_total)}</td>
         </tr>
@@ -165,44 +223,124 @@ export function buildInvoiceHtml(
 
   const totalRowTaxCols = isInter
     ? `<td class="num col-alt">${formatMoney2(invoice.igst)}</td>`
-    : `<td class="num col-alt">${formatMoney2(invoice.cgst)}</td>
-       <td class="num">${formatMoney2(invoice.sgst)}</td>`;
-
-  const gstBreakdownRows = summary.rateBreakdown
-    .map((b) => {
-      if (isInter) {
-        return `
-          <tr>
-            <td>${b.taxPercent}%</td>
-            <td class="num">${formatMoney2(b.taxableValuePaise)}</td>
-            <td class="num">${formatMoney2(b.igstPaise)}</td>
-            <td class="num">${formatMoney2(b.totalTaxPaise)}</td>
-          </tr>
-        `;
-      }
-      return `
-        <tr>
-          <td>${b.taxPercent}%</td>
-          <td class="num">${formatMoney2(b.taxableValuePaise)}</td>
-          <td class="num">${formatMoney2(b.cgstPaise)}</td>
-          <td class="num">${formatMoney2(b.sgstPaise)}</td>
-          <td class="num">${formatMoney2(b.totalTaxPaise)}</td>
-        </tr>
-      `;
-    })
-    .join('');
-
-  const sheetClass =
-    layoutMode === 'half-a4'
-      ? 'sheet half-a4'
-      : layoutMode === 'full-a4'
-        ? 'sheet full-a4'
-        : 'sheet multi-page-a4';
+    : `<td class="num">${formatMoney2(invoice.cgst)}</td>
+       <td class="num col-alt">${formatMoney2(invoice.sgst)}</td>`;
 
   const cancelledWatermark =
-    invoice.status === 'cancelled'
-      ? `<div class="watermark">CANCELLED</div>`
-      : '';
+    invoice.status === 'cancelled' ? `<div class="watermark">CANCELLED</div>` : '';
+
+  // SVG Icons
+  const houseSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#2a5c73" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="info-svg"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`;
+  const phoneSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#2a5c73" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="info-svg"><path d="M19 4H5a2 2 0 0 0-2 2v1c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><path d="M4.5 9.5 3 20h18l-1.5-10.5"/><circle cx="12" cy="15" r="2.5"/></svg>`;
+  const infoSvg = `<svg width="11" height="11" viewBox="0 0 24 24" fill="#2a5c73" class="info-svg"><circle cx="12" cy="5" r="1.8"/><path d="M10 9h3v8h1.5v2h-5v-2H11v-6h-1V9z"/></svg>`;
+
+  const pageSizeStyle = isHalfA4
+    ? `@page { size: A4 portrait; margin: 0; }
+       .sheet {
+         width: 210mm;
+         height: 148.5mm;
+         min-height: 148.5mm;
+         max-height: 148.5mm;
+         box-sizing: border-box;
+         overflow: hidden;
+         padding: 4.5mm 7mm;
+         font-size: 7.4pt;
+         line-height: 1.22;
+         display: flex;
+         flex-direction: column;
+       }
+       .sheet-content {
+         display: flex;
+         flex-direction: column;
+         height: 100%;
+         flex: 1;
+         min-height: 0;
+         box-sizing: border-box;
+       }
+       .items-container {
+         flex: 1;
+         min-height: 140px;
+         display: flex;
+         flex-direction: column;
+       }`
+    : isA5
+    ? `@page { size: A5 portrait; margin: 0; }
+       .sheet {
+         width: 148mm;
+         height: 210mm;
+         min-height: 210mm;
+         max-height: 210mm;
+         box-sizing: border-box;
+         overflow: hidden;
+         padding: 5mm 6mm;
+         font-size: 7.2pt;
+         line-height: 1.25;
+         display: flex;
+         flex-direction: column;
+       }
+       .sheet-content {
+         display: flex;
+         flex-direction: column;
+         height: 100%;
+         flex: 1;
+         min-height: 0;
+         box-sizing: border-box;
+       }
+       .items-container {
+         flex: 1;
+         min-height: 160px;
+         display: flex;
+         flex-direction: column;
+       }`
+    : isLetter
+    ? `@page { size: letter portrait; margin: 0; }
+       .sheet {
+         width: 215.9mm;
+         min-height: 279.4mm;
+         box-sizing: border-box;
+         padding: 8mm 8mm;
+         font-size: 8.5pt;
+         line-height: 1.32;
+         display: flex;
+         flex-direction: column;
+       }
+       .sheet-content {
+         display: flex;
+         flex-direction: column;
+         min-height: 250mm;
+         flex: 1;
+         box-sizing: border-box;
+       }
+       .items-container {
+         flex: 1;
+         min-height: 260px;
+         display: flex;
+         flex-direction: column;
+       }`
+    : `@page { size: A4 portrait; margin: 0; }
+       .sheet {
+         width: 210mm;
+         min-height: 297mm;
+         box-sizing: border-box;
+         padding: 8mm 8mm;
+         font-size: 8.5pt;
+         line-height: 1.32;
+         display: flex;
+         flex-direction: column;
+       }
+       .sheet-content {
+         display: flex;
+         flex-direction: column;
+         min-height: 270mm;
+         flex: 1;
+         box-sizing: border-box;
+       }
+       .items-container {
+         flex: 1;
+         min-height: 280px;
+         display: flex;
+         flex-direction: column;
+       }`;
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -210,10 +348,7 @@ export function buildInvoiceHtml(
   <meta charset="UTF-8" />
   <title>${escapeHtml(invoice.invoice_no)} — ${escapeHtml(shop.shop_name)}</title>
   <style>
-    @page {
-      size: A4 portrait;
-      margin: 0;
-    }
+    ${pageSizeStyle}
     * {
       box-sizing: border-box;
       -webkit-print-color-adjust: exact;
@@ -231,29 +366,19 @@ export function buildInvoiceHtml(
     }
     .sheet {
       position: relative;
-      width: 210mm;
       background: #ffffff;
-      padding: ${isHalf ? '6.5mm 8mm' : '9mm 8mm'};
-      font-size: ${isHalf ? '7.8pt' : '8.5pt'};
-      line-height: ${isHalf ? '1.26' : '1.35'};
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
       ${previewMode ? 'box-shadow: 0 8px 28px rgba(15, 23, 42, 0.16);' : ''}
     }
-    .sheet.half-a4 {
-      height: 148.5mm;
-      max-height: 148.5mm;
-      overflow: hidden;
+    .sheet-content {
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
-    }
-    .sheet.full-a4 {
-      min-height: 297mm;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-    .sheet.multi-page-a4 {
-      min-height: 297mm;
+      height: 100%;
+      flex: 1;
+      min-height: 0;
+      box-sizing: border-box;
     }
     .watermark {
       position: absolute;
@@ -262,10 +387,10 @@ export function buildInvoiceHtml(
       align-items: center;
       justify-content: center;
       pointer-events: none;
-      font-size: 56pt;
+      font-size: 52pt;
       font-weight: 800;
       letter-spacing: 8px;
-      color: rgba(220, 38, 38, 0.16);
+      color: rgba(220, 38, 38, 0.14);
       transform: rotate(-28deg);
       z-index: 20;
     }
@@ -273,17 +398,18 @@ export function buildInvoiceHtml(
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: ${isHalf ? '4px' : '8px'};
+      margin-bottom: ${isCompact ? '3px' : '6px'};
+      flex-shrink: 0;
     }
     .shop-logo {
-      max-width: ${isHalf ? '42px' : '52px'};
-      max-height: ${isHalf ? '42px' : '52px'};
+      max-width: ${isCompact ? '38px' : '50px'};
+      max-height: ${isCompact ? '38px' : '50px'};
       object-fit: contain;
       border-radius: 6px;
     }
     .logo-fallback {
-      width: ${isHalf ? '38px' : '46px'};
-      height: ${isHalf ? '38px' : '46px'};
+      width: ${isCompact ? '34px' : '44px'};
+      height: ${isCompact ? '34px' : '44px'};
       border-radius: 50%;
       background: #1e293b;
       color: #ffffff;
@@ -291,58 +417,63 @@ export function buildInvoiceHtml(
       align-items: center;
       justify-content: center;
       font-weight: 800;
-      font-size: ${isHalf ? '11pt' : '13pt'};
+      font-size: ${isCompact ? '10pt' : '12pt'};
       letter-spacing: 0.5px;
     }
     .inv-title-box {
       text-align: right;
     }
     .inv-tax-label {
-      font-size: ${isHalf ? '6.8pt' : '7.5pt'};
+      font-size: ${isCompact ? '6.5pt' : '7.5pt'};
       font-weight: 700;
       letter-spacing: 1.4px;
       color: #64748b;
       text-transform: uppercase;
     }
     .inv-no {
-      font-size: ${isHalf ? '13.5pt' : '16pt'};
+      font-size: ${isCompact ? '12pt' : '15pt'};
       font-weight: 800;
       color: #2a5c73;
       line-height: 1.1;
       margin-top: 1px;
     }
     .inv-date {
-      font-size: ${isHalf ? '7.6pt' : '8.5pt'};
+      font-size: ${isCompact ? '7pt' : '8pt'};
       color: #1e293b;
       margin-top: 2px;
     }
-    .inv-date strong {
-      font-weight: 700;
-    }
     .accent-bar {
-      height: 3px;
+      height: 2.5px;
       background: #2a5c73;
-      margin-bottom: ${isHalf ? '5px' : '8px'};
+      margin-bottom: ${isCompact ? '4px' : '7px'};
+      flex-shrink: 0;
     }
     .parties-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 12px;
-      margin-bottom: ${isHalf ? '5px' : '9px'};
+      margin-bottom: ${isCompact ? '4px' : '8px'};
+      flex-shrink: 0;
     }
     .shop-name {
-      font-size: ${isHalf ? '10pt' : '11.5pt'};
+      font-size: ${isCompact ? '9.5pt' : '11pt'};
       font-weight: 800;
       font-style: italic;
       color: #2a5c73;
       margin-bottom: 2px;
     }
     .bill-to-title {
-      font-size: ${isHalf ? '9pt' : '10pt'};
+      font-size: ${isCompact ? '8.5pt' : '10pt'};
       font-weight: 700;
       font-style: italic;
       color: #2a5c73;
       margin-bottom: 2px;
+    }
+    .customer-name {
+      font-weight: 700;
+      color: #0f172a;
+      text-transform: uppercase;
+      margin-bottom: 3px;
     }
     .party-line {
       color: #1e293b;
@@ -353,34 +484,78 @@ export function buildInvoiceHtml(
       font-weight: 700;
       color: #0f172a;
     }
+    .info-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 4.5px;
+      margin-top: 2px;
+      line-height: 1.3;
+    }
+    .info-svg {
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .info-content {
+      color: #1e293b;
+      word-break: break-word;
+    }
+
+    /* Items Table */
+    .items-container {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+    }
     table.items {
       width: 100%;
       border-collapse: collapse;
-      border-top: 1.2px solid #334155;
-      border-bottom: 1.2px solid #334155;
-      font-size: ${isHalf ? '7.5pt' : '8.2pt'};
+      height: 100%;
+      flex: 1;
+      display: table;
     }
     table.items thead {
-      display: table-header-group;
+      height: 1px;
     }
-    table.items th {
-      padding: ${isHalf ? '3px 4px' : '5px 5px'};
-      border-bottom: 1px solid #475569;
+    table.items thead th {
+      border-top: 1.5px solid #2a5c73;
+      border-bottom: 1.5px solid #2a5c73;
+      color: #2a5c73;
       font-weight: 700;
-      font-size: ${isHalf ? '6.8pt' : '7.4pt'};
+      font-size: ${isA5 ? '6.5pt' : '7.2pt'};
       letter-spacing: 0.3px;
-      color: #0f172a;
+      padding: ${isA5 ? '3px 3px' : '4px 4px'};
       text-transform: uppercase;
       background: #ffffff;
     }
-    table.items td {
-      padding: ${isHalf ? '2.5px 4px' : '4.5px 5px'};
+    table.items tbody {
+      height: 100%;
+    }
+    table.items tbody tr.item-row {
+      height: 1px;
+    }
+    table.items tbody tr.item-row td {
+      padding: ${isA5 ? '3px 3px' : '4px 4px'};
       vertical-align: top;
       border-bottom: 1px solid #f1f5f9;
     }
-    table.items tr {
-      break-inside: avoid;
-      page-break-inside: avoid;
+    table.items tbody tr.spacer-row {
+      height: 100%;
+    }
+    table.items tbody tr.spacer-row td {
+      border: none;
+      padding: 0;
+    }
+    table.items tfoot {
+      height: 1px;
+    }
+    table.items tfoot tr.total-row td {
+      border-top: 1.5px solid #2a5c73;
+      border-bottom: 1.5px solid #2a5c73;
+      font-weight: 700;
+      padding: ${isA5 ? '3px 3px' : '4px 4px'};
+      color: #0f172a;
+      background: #ffffff;
     }
     table.items .col-alt {
       background: #f8fafc;
@@ -389,77 +564,94 @@ export function buildInvoiceHtml(
     table.items .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     table.items .desc { text-align: left; }
     table.items .amt { font-weight: 700; color: #0f172a; }
-    .item-title {
-      font-weight: 600;
-      color: #0f172a;
-    }
-    .item-sub {
-      font-size: ${isHalf ? '6.8pt' : '7.4pt'};
-      color: #475569;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      margin-top: 1px;
-    }
-    table.items tr.total-row td {
-      border-top: 1.2px solid #334155;
-      border-bottom: none;
+    .total-label {
       font-weight: 700;
-      padding: ${isHalf ? '3px 4px' : '5px 5px'};
-      background: #ffffff;
+      color: #2a5c73;
     }
+    .item-title {
+      font-weight: 700;
+      color: #0f172a;
+      text-transform: uppercase;
+    }
+    .item-meta {
+      font-size: ${isCompact ? '6.2pt' : '7pt'};
+      color: #334155;
+      font-family: inherit;
+      margin-top: 1px;
+      text-transform: uppercase;
+    }
+
+    /* Bottom Section */
     .bottom-section {
-      display: grid;
-      grid-template-columns: 1.45fr 1fr;
-      gap: 12px;
-      margin-top: ${isHalf ? '5px' : '10px'};
+      margin-top: ${isCompact ? '4px' : '6px'};
+      flex-shrink: 0;
       break-inside: avoid;
       page-break-inside: avoid;
     }
+    .bottom-upper-row {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 12px;
+      align-items: start;
+    }
+    .bottom-upper-left {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      padding-top: 2px;
+    }
     .words-line {
-      font-size: ${isHalf ? '7.5pt' : '8.3pt'};
-      font-weight: 600;
+      font-size: ${isCompact ? '7pt' : '8pt'};
       color: #0f172a;
-      margin-bottom: ${isHalf ? '3px' : '6px'};
+      margin-bottom: ${isCompact ? '2px' : '4px'};
     }
-    table.gst-summary {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: ${isHalf ? '6.6pt' : '7.3pt'};
-      margin-bottom: ${isHalf ? '4px' : '6px'};
-    }
-    table.gst-summary th,
-    table.gst-summary td {
-      border: 1px solid #cbd5e1;
-      padding: ${isHalf ? '1.5px 4px' : '2.5px 5px'};
-    }
-    table.gst-summary th {
-      background: #f1f5f9;
+    .words-label {
       font-weight: 700;
-      text-align: left;
+      color: #0f172a;
     }
-    table.gst-summary .num {
-      text-align: right;
-      font-variant-numeric: tabular-nums;
+    .bottom-upper-right {
+      display: flex;
+      justify-content: flex-end;
+    }
+    .bottom-divider-line {
+      height: 1.5px;
+      background: #2a5c73;
+      margin: ${isCompact ? '4px 0 5px 0' : '6px 0 7px 0'};
+    }
+    .bottom-lower-row {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 12px;
+      align-items: start;
     }
     .terms-block {
-      font-size: ${isHalf ? '6.8pt' : '7.5pt'};
+      font-size: ${isCompact ? '6.5pt' : '7.5pt'};
       color: #334155;
+      line-height: 1.35;
     }
     .note-heading {
       color: #2a5c73;
       font-weight: 700;
-      margin-bottom: 1px;
+      margin-bottom: 2px;
+      font-size: ${isCompact ? '7pt' : '8pt'};
     }
     .terms-text {
       white-space: pre-line;
       margin: 0;
     }
+    .bottom-lower-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      text-align: right;
+    }
     .totals-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: ${isHalf ? '7.5pt' : '8.4pt'};
+      font-size: ${isCompact ? '7pt' : '8.2pt'};
     }
     .totals-table td {
-      padding: ${isHalf ? '1.5px 2px' : '3px 2px'};
+      padding: ${isCompact ? '2px 2px' : '2.8px 2px'};
     }
     .totals-table .lbl {
       text-align: left;
@@ -474,44 +666,42 @@ export function buildInvoiceHtml(
     .totals-table tr.grand td {
       border-top: 1.5px solid #2a5c73;
       border-bottom: 1.5px solid #2a5c73;
-      font-size: ${isHalf ? '9pt' : '10.2pt'};
+      font-size: ${isCompact ? '8.8pt' : '10.2pt'};
       font-weight: 800;
       color: #0f172a;
-      padding: ${isHalf ? '3px 2px' : '4px 2px'};
+      padding: ${isCompact ? '3px 2px' : '4px 2px'};
     }
     .payment-line {
-      margin-top: 4px;
-      text-align: right;
-      font-size: ${isHalf ? '7pt' : '7.8pt'};
+      margin-top: 1px;
+      font-size: ${isCompact ? '6.5pt' : '7.5pt'};
       color: #475569;
-    }
-    .footer-sign-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      margin-top: ${isHalf ? '6px' : '16px'};
-      padding-top: 3px;
-      border-top: 1px dashed #cbd5e1;
-      font-size: ${isHalf ? '6.8pt' : '7.5pt'};
-      color: #475569;
-    }
-    .sign-label {
-      color: #2a5c73;
-      font-weight: 700;
-      letter-spacing: 0.4px;
     }
     .footer-note {
-      font-style: italic;
-      color: #64748b;
+      margin-top: 4px;
       text-align: right;
+    }
+    .footer-note-sub {
+      font-size: ${isCompact ? '6.8pt' : '7.8pt'};
+      color: #64748b;
+      font-style: italic;
+      line-height: 1.2;
+    }
+    .footer-note-shop {
+      font-size: ${isCompact ? '8.8pt' : '10.2pt'};
+      font-weight: 800;
+      color: #0f172a;
+      letter-spacing: 0.3px;
+      line-height: 1.25;
+      margin-top: 1px;
     }
   </style>
 </head>
 <body>
   <div class="preview-stage">
-    <div class="${sheetClass}">
+    <div class="sheet">
       ${cancelledWatermark}
-      <div>
+      <div class="sheet-content">
+        <!-- Header -->
         <div class="header-top">
           <div>${logoHtml}</div>
           <div class="inv-title-box">
@@ -523,6 +713,7 @@ export function buildInvoiceHtml(
 
         <div class="accent-bar"></div>
 
+        <!-- Parties Grid -->
         <div class="parties-grid">
           <div>
             <div class="shop-name">${escapeHtml(shop.shop_name)}</div>
@@ -532,94 +723,118 @@ export function buildInvoiceHtml(
           </div>
           <div>
             <div class="bill-to-title">Bill to:</div>
-            <div class="party-line party-strong">${escapeHtml(invoice.customer_name || '')}</div>
-            ${invoice.customer_address ? `<div class="party-line">${escapeHtml(invoice.customer_address)}</div>` : ''}
-            ${invoice.customer_phone ? `<div class="party-line">Ph: ${escapeHtml(invoice.customer_phone)}</div>` : ''}
-            <div class="party-line">Place of Supply: ${escapeHtml(formatPlaceOfSupply(invoice.customer_state || shop.shop_state))}</div>
+            <div class="customer-name">${escapeHtml(invoice.customer_name || '')}</div>
+            <div class="customer-info-list">
+              ${addressLines.length > 0 ? `
+              <div class="info-row">
+                ${houseSvg}
+                <div class="info-content">
+                  ${addressLines.map((l) => `<div>${escapeHtml(l)}</div>`).join('')}
+                </div>
+              </div>` : ''}
+              ${invoice.customer_phone ? `
+              <div class="info-row">
+                ${phoneSvg}
+                <div class="info-content font-mono">${escapeHtml(invoice.customer_phone)}</div>
+              </div>` : ''}
+              <div class="info-row">
+                ${infoSvg}
+                <div class="info-content">Place of Supply: ${escapeHtml(formatPlaceOfSupplyShort(invoice.customer_state || shop.shop_state))}</div>
+              </div>
+            </div>
           </div>
         </div>
 
-        <table class="items">
-          <thead>
-            <tr>
-              <th class="ctr" style="width: 22px;">No</th>
-              <th class="desc">Product / Description</th>
-              <th class="num" style="width: 28px;">Qty</th>
-              <th class="num" style="width: 58px;">Rate</th>
-              <th class="num" style="width: 60px;">Taxable</th>
-              <th class="ctr" style="width: 34px;">GST</th>
-              ${isInter ? '<th class="num" style="width: 56px;">IGST</th>' : '<th class="num" style="width: 50px;">CGST</th><th class="num" style="width: 50px;">SGST</th>'}
-              <th class="num" style="width: 64px;">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${itemRowsHtml}
-            <tr class="total-row">
-              <td></td>
-              <td class="num">TOTAL</td>
-              <td class="num">${totalQty}</td>
-              <td class="col-alt"></td>
-              <td class="num">${formatMoney2(invoice.subtotal)}</td>
-              <td class="col-alt"></td>
-              ${totalRowTaxCols}
-              <td class="num amt">${formatMoney2(summary.rawTotalPaise)}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+        <!-- Items Table Container -->
+        <div class="items-container">
+          <table class="items">
+            <thead>
+              <tr>
+                <th class="ctr" style="width: 24px;">NO</th>
+                <th class="desc">PRODUCT / SERVICE NAME</th>
+                <th class="ctr col-alt" style="width: 58px;">HSN/SAC</th>
+                <th class="num" style="width: 44px;">QTY</th>
+                <th class="num col-alt" style="width: 68px;">UNIT PRICE</th>
+                ${isInter
+                  ? `<th class="num col-alt" style="width: 64px;">IGST</th>`
+                  : `<th class="num" style="width: 58px;">CGST</th>
+                     <th class="num col-alt" style="width: 58px;">SGST</th>`
+                }
+                <th class="num" style="width: 78px;">AMOUNT</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${itemRowsHtml}
+              <tr class="spacer-row">
+                <td></td>
+                <td></td>
+                <td class="col-alt"></td>
+                <td></td>
+                <td class="col-alt"></td>
+                ${isInter ? `<td class="col-alt"></td>` : `<td></td><td class="col-alt"></td>`}
+                <td></td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr class="total-row">
+                <td></td>
+                <td class="num total-label">TOTAL</td>
+                <td class="col-alt"></td>
+                <td class="num">${totalQty.toFixed(2)}</td>
+                <td class="num col-alt">${formatMoney2(invoice.subtotal)}</td>
+                ${totalRowTaxCols}
+                <td class="num amt">${formatMoney2(summary.rawTotalPaise)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
 
-      <div>
+        <!-- Bottom Summary & Totals placed directly below the line -->
         <div class="bottom-section">
-          <div>
-            <div class="words-line">Total: ${escapeHtml(summary.amountInWords)}</div>
-            <table class="gst-summary">
-              <thead>
+          <!-- Upper Row: Words on Left, Totals on Right -->
+          <div class="bottom-upper-row">
+            <div class="bottom-upper-left">
+              <div class="words-line"><span class="words-label">Total:</span> &nbsp;${escapeHtml(cleanAmountWords)}</div>
+            </div>
+            <div class="bottom-upper-right">
+              <table class="totals-table">
                 <tr>
-                  <th>GST %</th>
-                  <th class="num">Taxable</th>
-                  ${isInter ? '<th class="num">IGST</th>' : '<th class="num">CGST</th><th class="num">SGST</th>'}
-                  <th class="num">Total Tax</th>
+                  <td class="lbl">TOTAL BEFORE TAX</td>
+                  <td class="val">&#8377; ${formatMoney2(invoice.subtotal)}</td>
                 </tr>
-              </thead>
-              <tbody>
-                ${gstBreakdownRows}
-              </tbody>
-            </table>
+                <tr>
+                  <td class="lbl">TOTAL TAX AMOUNT</td>
+                  <td class="val">&#8377; ${formatMoney2(summary.totalTaxPaise)}</td>
+                </tr>
+                <tr>
+                  <td class="lbl">ROUNDED OFF</td>
+                  <td class="val">${formatSignedMoney2(invoice.round_off)}</td>
+                </tr>
+                <tr class="grand">
+                  <td class="lbl">TOTAL AMOUNT</td>
+                  <td class="val">&#8377; ${formatGrandTotal(invoice.grand_total)}</td>
+                </tr>
+              </table>
+            </div>
+          </div>
+
+          <!-- Divider Line matching Sleek Bill format -->
+          <div class="bottom-divider-line"></div>
+
+          <!-- Lower Row: Terms / Note on Left, Payment Details & Footer on Right -->
+          <div class="bottom-lower-row">
             <div class="terms-block">
               <div class="note-heading">Note:</div>
-              <p class="terms-text">${escapeHtml(shop.terms_text || 'Goods Once Sold Will Not Be Taken Back.\nProducts under warranty will be covered from authorised service centre.\nThis is a computer generated bill signature is not required.')}</p>
+              <p class="terms-text">${escapeHtml(shop.terms_text || 'Goods Once Sold Will Not Be Taken Back.\nIncase Of Any Complaint Please Contact Authorised Service Centre.')}</p>
               ${invoice.notes ? `<div style="margin-top: 2px;"><strong>Remarks:</strong> ${escapeHtml(invoice.notes)}</div>` : ''}
             </div>
-          </div>
-
-          <div>
-            <table class="totals-table">
-              <tr>
-                <td class="lbl">TOTAL BEFORE TAX</td>
-                <td class="val">&#8377; ${formatMoney2(invoice.subtotal)}</td>
-              </tr>
-              <tr>
-                <td class="lbl">TOTAL TAX AMOUNT</td>
-                <td class="val">&#8377; ${formatMoney2(summary.totalTaxPaise)}</td>
-              </tr>
-              <tr>
-                <td class="lbl">ROUNDED OFF</td>
-                <td class="val">${formatSignedMoney2(invoice.round_off)}</td>
-              </tr>
-              <tr class="grand">
-                <td class="lbl">TOTAL AMOUNT</td>
-                <td class="val">&#8377; ${formatGrandTotal(invoice.grand_total)}</td>
-              </tr>
-            </table>
-            <div class="payment-line">
-              ${formatPaymentModeHtml(invoice.payment_mode, invoice.payment_details)}
+            <div class="bottom-lower-right">
+              <div class="payment-line">
+                ${formatPaymentModeHtml(invoice.payment_mode, invoice.payment_details)}
+              </div>
+              ${formatFooterNoteHtml(shop.bill_footer_note, shop.shop_name)}
             </div>
           </div>
-        </div>
-
-        <div class="footer-sign-row">
-          <div class="sign-label">AUTHORIZED SIGNATORY &mdash; ${escapeHtml(shop.shop_name)}</div>
-          <div class="footer-note">${escapeHtml(shop.bill_footer_note || 'Thank you for your business!')}</div>
         </div>
       </div>
     </div>
@@ -627,4 +842,3 @@ export function buildInvoiceHtml(
 </body>
 </html>`;
 }
-

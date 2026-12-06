@@ -145,6 +145,15 @@ export const settingsUpdateSchema = z.object({
     .min(1, 'Invoice prefix is required')
     .max(15, 'Max 15 characters')
     .regex(/^[A-Za-z0-9-]+$/, 'Only letters, numbers, and hyphens allowed'),
+  start_invoice_number: z
+    .union([z.string(), z.number()])
+    .optional()
+    .transform((v) => (v === undefined || v === '' ? undefined : Number(v)))
+    .refine(
+      (v) => v === undefined || (Number.isInteger(v) && v >= 1 && v <= 999999),
+      'Start invoice number must be a number between 1 and 999999'
+    )
+    .transform((v) => (v !== undefined ? String(v) : undefined)),
   default_tax_percent: z
     .union([z.string(), z.number()])
     .transform((v) => Number(v))

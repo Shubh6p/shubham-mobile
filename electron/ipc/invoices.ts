@@ -37,13 +37,13 @@ export function registerInvoiceIpc(): void {
     return res;
   });
 
-  ipcMain.handle('invoices:print', (_event, invoiceId: number) => {
-    return printInvoice(invoiceId);
+  ipcMain.handle('invoices:print', (_event, invoiceId: number, pageSize?: 'a4' | 'a5' | 'letter') => {
+    return printInvoice(invoiceId, pageSize);
   });
 
-  ipcMain.handle('invoices:savePdf', (event, invoiceId: number) => {
+  ipcMain.handle('invoices:savePdf', (event, invoiceId: number, pageSize?: 'a4' | 'a5' | 'letter') => {
     const parentWindow = BrowserWindow.fromWebContents(event.sender);
-    return saveInvoicePdf(invoiceId, parentWindow);
+    return saveInvoicePdf(invoiceId, parentWindow, pageSize);
   });
 
   ipcMain.handle('invoices:exportCsv', (event, filter: SalesFilterInput) => {

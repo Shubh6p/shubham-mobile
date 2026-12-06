@@ -8,7 +8,7 @@ export function ToastContainer() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed right-5 bottom-5 z-50 flex w-96 max-w-[calc(100vw-2.5rem)] flex-col gap-2">
+    <div className="fixed right-5 bottom-5 z-[9999] pointer-events-none flex w-96 max-w-[calc(100vw-2.5rem)] flex-col gap-2">
       {toasts.map((toast) => {
         const isSuccess = toast.type === 'success';
         const isError = toast.type === 'error';
@@ -34,7 +34,7 @@ export function ToastContainer() {
         return (
           <div
             key={toast.id}
-            className={`animate-toast-enter flex items-center gap-3 rounded-2xl border p-3.5 shadow-xl backdrop-blur-md ${styleClass}`}
+            className={`pointer-events-auto animate-toast-enter flex items-center gap-3 rounded-2xl border p-3.5 shadow-2xl backdrop-blur-md ${styleClass}`}
           >
             <Icon className={`h-5 w-5 shrink-0 ${iconClass}`} />
             <p className="flex-1 text-sm font-medium">{toast.message}</p>

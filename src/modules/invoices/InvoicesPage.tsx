@@ -199,7 +199,7 @@ export function InvoicesPage({ externalInvoiceId, onClearExternalInvoice }: Invo
             <p className="mt-1 text-xs text-slate-400">
               {hasDateFilter || search
                 ? 'Try clearing the date filter or search query.'
-                : 'Invoices created in Sleek Bill will appear here.'}
+                : 'Invoices created in Billing will appear here.'}
             </p>
           </div>
         ) : (

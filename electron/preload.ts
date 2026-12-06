@@ -9,6 +9,8 @@ const api = {
     getOverview: () => ipcRenderer.invoke('backup:getOverview'),
     backupNow: () => ipcRenderer.invoke('backup:backupNow'),
     chooseRestoreFile: () => ipcRenderer.invoke('backup:chooseRestoreFile'),
+    selectDirectory: () => ipcRenderer.invoke('backup:selectDirectory'),
+    setAutoBackupDir: (newDir: string) => ipcRenderer.invoke('backup:setAutoBackupDir', newDir),
     restoreFromFile: (backupFilePath: string) =>
       ipcRenderer.invoke('backup:restoreFromFile', backupFilePath),
     resetCorruptDb: () => ipcRenderer.invoke('backup:resetCorruptDb')
@@ -56,8 +58,8 @@ const api = {
     listSales: (filter: unknown) => ipcRenderer.invoke('invoices:listSales', filter),
     cancel: (input: { invoiceId: number; reason: string }) => ipcRenderer.invoke('invoices:cancel', input),
     delete: (invoiceId: number) => ipcRenderer.invoke('invoices:delete', invoiceId),
-    print: (invoiceId: number) => ipcRenderer.invoke('invoices:print', invoiceId),
-    savePdf: (invoiceId: number) => ipcRenderer.invoke('invoices:savePdf', invoiceId),
+    print: (invoiceId: number, pageSize?: string) => ipcRenderer.invoke('invoices:print', invoiceId, pageSize),
+    savePdf: (invoiceId: number, pageSize?: string) => ipcRenderer.invoke('invoices:savePdf', invoiceId, pageSize),
     exportCsv: (filter: unknown) => ipcRenderer.invoke('invoices:exportCsv', filter)
   },
   settings: {

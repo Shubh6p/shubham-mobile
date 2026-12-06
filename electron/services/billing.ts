@@ -76,12 +76,36 @@ interface StockUnitRow {
   status: 'in_stock' | 'sold';
 }
 
-export function getFiscalYearLabel(date: Date = new Date()): string {
-  const year = date.getFullYear();
-  const month = date.getMonth(); // 0 = Jan .. 11 = Dec; FY starts April (3)
-  const startYear = month >= 3 ? year : year - 1;
-  const endShort = String((startYear + 1) % 100).padStart(2, '0');
-  return `${startYear}-${endShort}`;
+import { formatPlaceOfSupply } from '../lib/indianStates';
+import { getFiscalYearLabel } from '../lib/fiscalYear';
+export { getFiscalYearLabel };
+
+export function formatCustomerFullAddress(customer: {
+  village?: string | null;
+  district?: string | null;
+  state?: string | null;
+  pincode?: string | null;
+}): string {
+  const villageLines = (customer.village ?? '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const cityStateParts = [
+    customer.district?.trim(),
+    customer.state ? formatPlaceOfSupply(customer.state) : '',
+    customer.pincode?.trim() ? `PIN Code ${customer.pincode.trim()}` : '',
+    'India'
+  ].filter(Boolean);
+
+  const cityStateLine = cityStateParts.join(', ');
+
+  const allLines = [...villageLines];
+  if (cityStateLine) {
+    allLines.push(cityStateLine);
+  }
+
+  return allLines.join('\n');
 }
 
 export function allocateNextInvoiceNo(prefix: string, date: Date = new Date()): string {
@@ -220,14 +244,7 @@ export function issueInvoice(rawInput: IssueInvoiceInput, now: Date = new Date()
 
     const customer = upsertCustomer(parsed.customer);
     const customerState = customer.state?.trim() || shopState;
-    const customerAddress = [
-      customer.village?.trim(),
-      customer.district?.trim(),
-      customer.state?.trim(),
-      customer.pincode?.trim() ? `PIN Code ${customer.pincode.trim()}` : ''
-    ]
-      .filter(Boolean)
-      .join(', ');
+    const customerAddress = formatCustomerFullAddress(customer);
 
     const summary = calculateBillSummary({
       lines: preparedLines.map((l) => ({
@@ -554,14 +571,7 @@ export function updateInvoice(rawInput: UpdateInvoiceInput): InvoiceDetail {
 
     const customer = upsertCustomer(parsed.customer);
     const customerState = customer.state?.trim() || shopState;
-    const customerAddress = [
-      customer.village?.trim(),
-      customer.district?.trim(),
-      customer.state?.trim(),
-      customer.pincode?.trim() ? `PIN Code ${customer.pincode.trim()}` : ''
-    ]
-      .filter(Boolean)
-      .join(', ');
+    const customerAddress = formatCustomerFullAddress(customer);
 
     const timestamp = new Date().toISOString();
 
@@ -631,6 +641,7 @@ export function updateInvoice(rawInput: UpdateInvoiceInput): InvoiceDetail {
 
       const preparedLines: PreparedLine[] = [];
       const seenStockIds = new Set<number>();
+      const requestedQtyByProduct = new Map<number, { product: ProductSnapshotRow; totalQty: number }>();
 
       for (const line of parsed.lines) {
         let productId = line.productId;
@@ -702,6 +713,14 @@ export function updateInvoice(rawInput: UpdateInvoiceInput): InvoiceDetail {
             taxPercent
           });
         } else {
+          const agg = requestedQtyByProduct.get(product.id) ?? { product, totalQty: 0 };
+          agg.totalQty += quantity;
+          requestedQtyByProduct.set(product.id, agg);
+
+          if (agg.totalQty > product.quantity) {
+            throw new Error(`Insufficient stock for ${description}. Available: ${product.quantity}, requested: ${agg.totalQty}.`);
+          }
+
           preparedLines.push({
             productId: product.id,
             stockItemId: null,

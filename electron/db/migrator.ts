@@ -107,7 +107,7 @@ function seedInitialData(db: Database.Database): void {
       'terms_text',
       'Goods Once Sold Will Not Be Taken Back.\nProducts under warranty will be covered from authorised service centre.\nThis is a computer generated bill signature is not required.'
     );
-    insertSetting.run('bill_footer_note', 'Thank you for shopping with SHUBHAM MOBILE!');
+    insertSetting.run('bill_footer_note', 'Thankyou for shopping with\nSHUBHAM MOBILE!');
     insertSetting.run('logo_path', '');
     insertSetting.run('low_stock_default', '2');
   });

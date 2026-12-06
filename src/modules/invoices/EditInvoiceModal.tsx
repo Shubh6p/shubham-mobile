@@ -1,5 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { IndianRupee, Layers, Save, Search, Trash2, User, X } from 'lucide-react';
+import {
+  Banknote,
+  CreditCard,
+  IndianRupee,
+  Layers,
+  QrCode,
+  Save,
+  Search,
+  Split,
+  Trash2,
+  User,
+  X
+} from 'lucide-react';
 import { Modal } from '../../components/Modal';
 import { UnitPickerModal } from '../billing/UnitPickerModal';
 import { getErrorMessage } from '../../lib/errors';
@@ -91,11 +103,27 @@ export function EditInvoiceModal({ open, detail, onClose, onSaved }: EditInvoice
 
     // Try parsing address parts if present
     if (detail.invoice.customer_address) {
-      const parts = detail.invoice.customer_address.split(',').map((p) => p.trim());
-      if (parts.length >= 1) setCustomerVillage(parts[0]);
-      if (parts.length >= 2) setCustomerDistrict(parts[1]);
       const pinMatch = /PIN Code\s*(\d{6})/i.exec(detail.invoice.customer_address);
       if (pinMatch) setCustomerPincode(pinMatch[1]);
+
+      const rawLines = detail.invoice.customer_address
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+
+      if (rawLines.length > 1) {
+        // Last line is typically District, State (...), PIN Code ..., India
+        const lastLine = rawLines[rawLines.length - 1];
+        const vLines = rawLines.slice(0, rawLines.length - 1);
+        setCustomerVillage(vLines.join('\n'));
+        const commaParts = lastLine.split(',').map((p) => p.trim());
+        if (commaParts.length >= 1) setCustomerDistrict(commaParts[0]);
+      } else if (rawLines.length === 1) {
+        // Legacy single-line comma-separated
+        const parts = rawLines[0].split(',').map((p) => p.trim());
+        if (parts.length >= 1) setCustomerVillage(parts[0]);
+        if (parts.length >= 2) setCustomerDistrict(parts[1]);
+      }
     }
 
     // Lines
@@ -207,6 +235,11 @@ export function EditInvoiceModal({ open, detail, onClose, onSaved }: EditInvoice
 
   // Adding selected product
   const handleSelectSearchItem = async (item: InventorySearchItem) => {
+    if (item.stock_count <= 0) {
+      showToast('This product is out of stock.', 'error');
+      return;
+    }
+
     setSearchOpen(false);
     setSearchQuery('');
 
@@ -280,6 +313,10 @@ export function EditInvoiceModal({ open, detail, onClose, onSaved }: EditInvoice
       // Quantity-tracked product
       const existingIdx = lines.findIndex((l) => l.productId === item.id && l.trackMode === 'quantity');
       if (existingIdx >= 0) {
+        if (lines[existingIdx].quantity >= item.stock_count) {
+          showToast(`Only ${item.stock_count} unit(s) available in stock.`, 'error');
+          return;
+        }
         setLines((prev) =>
           prev.map((l, i) => (i === existingIdx ? { ...l, quantity: l.quantity + 1 } : l))
         );
@@ -498,12 +535,15 @@ export function EditInvoiceModal({ open, detail, onClose, onSaved }: EditInvoice
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Village / Locality</label>
-                <input
-                  type="text"
+                <div className="mb-1 flex items-center justify-between">
+                  <label className="block text-xs font-medium text-slate-700">Village / Locality</label>
+                  <span className="text-[11px] text-slate-400">Shift+Enter or Enter for new line</span>
+                </div>
+                <textarea
+                  rows={2}
                   value={customerVillage}
                   onChange={(e) => setCustomerVillage(e.target.value)}
-                  placeholder="e.g. Basopatti"
+                  placeholder="e.g. KUNDAL MADHIYA&#10;HARLAKHI"
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
                 />
               </div>
@@ -599,34 +639,43 @@ export function EditInvoiceModal({ open, detail, onClose, onSaved }: EditInvoice
                     </div>
                   ) : (
                     <ul className="divide-y divide-slate-100">
-                      {searchResults.map((item, idx) => (
-                        <li key={`${item.id}-${idx}`}>
-                          <button
-                            type="button"
-                            onClick={() => void handleSelectSearchItem(item)}
-                            className="flex w-full items-center justify-between gap-3 px-3.5 py-2 text-left hover:bg-teal-50/50"
-                          >
-                            <div className="min-w-0">
-                              <p className="truncate text-xs font-semibold text-slate-800">
-                                {[item.brand_name, item.name].filter(Boolean).join(' ')}
-                              </p>
-                              <p className="text-[11px] text-slate-500">
-                                {item.category_name}
-                                {item.matched_imei1 ? ` • IMEI: ${item.matched_imei1}` : ''}
-                                {item.matched_serial_no ? ` • S/N: ${item.matched_serial_no}` : ''}
-                              </p>
-                            </div>
-                            <div className="shrink-0 text-right">
-                              <span className="font-mono text-xs font-bold text-teal-700">
-                                {formatInr(item.price)}
-                              </span>
-                              <span className="block text-[10px] text-slate-400">
-                                {item.stock_count} in stock
-                              </span>
-                            </div>
-                          </button>
-                        </li>
-                      ))}
+                      {searchResults.map((item, idx) => {
+                        const outOfStock = item.stock_count <= 0;
+                        const specs = [item.colour, item.ram, item.storage].filter(Boolean).join(' • ');
+                        return (
+                          <li key={`${item.id}-${item.matched_stock_item_id ?? idx}`}>
+                            <button
+                              type="button"
+                              disabled={outOfStock}
+                              onClick={() => void handleSelectSearchItem(item)}
+                              className={`flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors ${
+                                outOfStock
+                                  ? 'cursor-not-allowed bg-slate-50 text-slate-400'
+                                  : 'hover:bg-slate-50'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <p className={`truncate text-xs font-semibold ${outOfStock ? 'text-slate-400' : 'text-slate-900'}`}>
+                                  {[item.brand_name, item.name].filter(Boolean).join(' ')}
+                                </p>
+                                <p className="text-[11px] text-slate-500">
+                                  {specs || item.category_name}
+                                  {item.matched_imei1 ? ` • IMEI: ${item.matched_imei1}` : ''}
+                                  {item.matched_serial_no ? ` • S/N: ${item.matched_serial_no}` : ''}
+                                </p>
+                              </div>
+                              <div className="shrink-0 text-right">
+                                <p className={`text-xs font-semibold ${outOfStock ? 'text-slate-400' : 'text-slate-900'}`}>
+                                  {formatInr(item.price)}
+                                </p>
+                                <p className={`text-[11px] font-medium ${outOfStock ? 'text-rose-500' : 'text-emerald-700'}`}>
+                                  {outOfStock ? 'Out of stock' : `${item.stock_count} in stock`}
+                                </p>
+                              </div>
+                            </button>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>
@@ -724,7 +773,7 @@ export function EditInvoiceModal({ open, detail, onClose, onSaved }: EditInvoice
             {/* Live Summary Totals */}
             {billSummary && (
               <div className="mt-4 flex flex-wrap items-baseline justify-between border-t border-slate-100 pt-3 text-xs text-slate-600">
-                <div className="space-x-4">
+                <div className="flex flex-wrap items-center gap-4">
                   <span>
                     Taxable: <strong>{formatInr(billSummary.subtotalTaxablePaise)}</strong>
                   </span>
@@ -734,12 +783,17 @@ export function EditInvoiceModal({ open, detail, onClose, onSaved }: EditInvoice
                     </span>
                   ) : (
                     <span>
-                      CGST+SGST:{' '}
-                      <strong>{formatInr(billSummary.totalCgstPaise + billSummary.totalSgstPaise)}</strong>
+                      CGST &amp; SGST (Equal):{' '}
+                      <strong>{formatInr(billSummary.totalCgstPaise)} each</strong>
                     </span>
                   )}
                   <span>
-                    Round Off: <strong>{formatInr(billSummary.roundOffPaise)}</strong>
+                    Round Off:{' '}
+                    <strong>
+                      {billSummary.roundOffPaise > 0
+                        ? `+${formatInr(billSummary.roundOffPaise)}`
+                        : formatInr(billSummary.roundOffPaise)}
+                    </strong>
                   </span>
                 </div>
                 <div className="text-base font-bold text-teal-700">
@@ -757,20 +811,30 @@ export function EditInvoiceModal({ open, detail, onClose, onSaved }: EditInvoice
             </div>
 
             <div className="grid grid-cols-4 gap-2">
-              {(['cash', 'upi', 'card', 'mixed'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setPaymentMode(m)}
-                  className={`rounded-xl border px-3 py-2 text-xs font-semibold uppercase transition-colors ${
-                    paymentMode === m
-                      ? 'border-teal-600 bg-teal-600 text-white'
-                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  {m}
-                </button>
-              ))}
+              {[
+                { id: 'cash' as const, label: 'Cash', icon: Banknote },
+                { id: 'upi' as const, label: 'UPI', icon: QrCode },
+                { id: 'card' as const, label: 'Card', icon: CreditCard },
+                { id: 'mixed' as const, label: 'Mixed', icon: Split }
+              ].map((m) => {
+                const Icon = m.icon;
+                const isSelected = paymentMode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setPaymentMode(m.id)}
+                    className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold uppercase transition-all shadow-2xs ${
+                      isSelected
+                        ? 'border-teal-600 bg-teal-600 text-white shadow-sm ring-2 ring-teal-600/20'
+                        : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Icon className={`h-4 w-4 ${isSelected ? 'text-white' : 'text-slate-500'}`} />
+                    <span>{m.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
             <div className="mt-3">

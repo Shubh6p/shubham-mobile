@@ -166,7 +166,7 @@ export function CustomerModal({
               type="text"
               maxLength={10}
               inputMode="numeric"
-              placeholder="e.g. 8434453673"
+              placeholder="e.g. 9934072665"
               {...register('phone')}
               className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-500 focus:outline-none"
             />
@@ -177,7 +177,7 @@ export function CustomerModal({
             <label className="mb-1 block text-xs font-medium text-slate-700">Customer Name *</label>
             <input
               type="text"
-              placeholder="e.g. BRAHMADEV YADAV"
+              placeholder="e.g. Customer Name"
               {...register('name', {
                 onChange: (e) => {
                   e.target.value = e.target.value.toUpperCase();
@@ -208,10 +208,13 @@ export function CustomerModal({
         )}
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-slate-700">Village / Locality</label>
-          <input
-            type="text"
-            placeholder="e.g. Kundal Madhiya, Harlakhi"
+          <div className="mb-1 flex items-center justify-between">
+            <label className="block text-xs font-medium text-slate-700">Village / Locality</label>
+            <span className="text-[11px] text-slate-400">Shift+Enter or Enter for new line</span>
+          </div>
+          <textarea
+            rows={2}
+            placeholder="e.g. KUNDAL MADHIYA&#10;HARLAKHI"
             {...register('village')}
             className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
           />
@@ -268,7 +271,7 @@ export function CustomerModal({
             type="text"
             maxLength={6}
             inputMode="numeric"
-            placeholder="e.g. 847240"
+            placeholder="e.g. 847225"
             {...register('pincode')}
             className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-500 focus:outline-none"
           />

@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog } from 'electron';
+import fs from 'node:fs';
 import path from 'node:path';
 import { closeDatabase, getDb } from '../db/connection';
 import {
@@ -13,7 +14,58 @@ import {
 } from '../lib/backupEngine';
 
 export function getAutoBackupsDir(): string {
+  try {
+    const db = getDb();
+    if (db) {
+      const row = db.prepare("SELECT value FROM settings WHERE key = 'auto_backup_dir'").get() as
+        | { value: string | null }
+        | undefined;
+      if (row?.value && row.value.trim().length > 0) {
+        const customDir = row.value.trim();
+        fs.mkdirSync(customDir, { recursive: true });
+        return customDir;
+      }
+    }
+  } catch {
+    // Fallback if DB not ready or settings query fails
+  }
   return path.join(app.getPath('documents'), 'ShopBackups');
+}
+
+export function setAutoBackupsDir(newDir: string): string {
+  const trimmed = newDir.trim();
+  fs.mkdirSync(trimmed, { recursive: true });
+  const db = getDb();
+  db.prepare(`
+    INSERT INTO settings (key, value)
+    VALUES ('auto_backup_dir', ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `).run(trimmed);
+  triggerAutoBackup();
+  return trimmed;
+}
+
+export async function selectBackupDirectory(
+  parentWindow?: BrowserWindow | null
+): Promise<{ canceled: boolean; dirPath: string | null }> {
+  const currentDir = getAutoBackupsDir();
+  const options: Electron.OpenDialogOptions = {
+    title: 'Select Backup Folder (e.g. D:\\ShopBackups)',
+    defaultPath: currentDir,
+    properties: ['openDirectory', 'createDirectory']
+  };
+
+  const result = parentWindow
+    ? await dialog.showOpenDialog(parentWindow, options)
+    : await dialog.showOpenDialog(options);
+
+  if (result.canceled || result.filePaths.length === 0) {
+    return { canceled: true, dirPath: null };
+  }
+
+  const selectedPath = result.filePaths[0];
+  setAutoBackupsDir(selectedPath);
+  return { canceled: false, dirPath: selectedPath };
 }
 
 export async function backupNow(

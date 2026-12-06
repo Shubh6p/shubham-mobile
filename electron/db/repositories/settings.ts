@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getDb } from '../connection';
 import { settingsUpdateSchema } from '../../lib/validators';
+import { getFiscalYearLabel } from '../../lib/fiscalYear';
 
 export type ShopSettingsMap = Record<string, string>;
 
@@ -12,6 +13,7 @@ export interface SettingsUpdateInput {
   shop_state: string;
   gstin: string;
   invoice_prefix: string;
+  start_invoice_number?: string | number;
   default_tax_percent: string | number;
   default_payment_mode: 'cash' | 'upi' | 'card' | 'mixed';
   low_stock_default: string | number;
@@ -26,6 +28,11 @@ export function getAllSettings(): ShopSettingsMap {
   for (const row of rows) {
     result[row.key] = row.value ?? '';
   }
+  const fiscalYear = getFiscalYearLabel(new Date());
+  const counter = db
+    .prepare('SELECT last_number FROM invoice_counters WHERE fiscal_year = ?')
+    .get(fiscalYear) as { last_number: number } | undefined;
+  result['start_invoice_number'] = String((counter?.last_number ?? 0) + 1);
   return result;
 }
 
@@ -41,7 +48,23 @@ export function saveSettings(rawInput: SettingsUpdateInput): ShopSettingsMap {
 
   const tx = db.transaction(() => {
     for (const [key, value] of Object.entries(parsed)) {
-      upsert.run(key, value);
+      if (key !== 'start_invoice_number') {
+        upsert.run(key, value);
+      }
+    }
+
+    if (parsed.start_invoice_number !== undefined) {
+      const startNum = Number.parseInt(parsed.start_invoice_number, 10);
+      if (Number.isInteger(startNum) && startNum >= 1) {
+        const fiscalYear = getFiscalYearLabel(new Date());
+        const lastNum = Math.max(0, startNum - 1);
+        db.prepare(`
+          INSERT INTO invoice_counters (fiscal_year, last_number)
+          VALUES (?, ?)
+          ON CONFLICT(fiscal_year) DO UPDATE SET last_number = ?
+        `).run(fiscalYear, lastNum, lastNum);
+        upsert.run('start_invoice_number', String(startNum));
+      }
     }
   });
   tx();

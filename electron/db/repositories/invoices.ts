@@ -53,6 +53,10 @@ export interface InvoiceItemRecord {
   taxable_value: number;
   tax_amount: number;
   line_total: number;
+  product_name?: string | null;
+  product_colour?: string | null;
+  brand_name?: string | null;
+  category_type?: string | null;
 }
 
 export interface InvoiceShopSnapshot {
@@ -97,7 +101,20 @@ export function getInvoiceById(invoiceId: number): InvoiceDetail | null {
   }
 
   const items = db
-    .prepare('SELECT * FROM invoice_items WHERE invoice_id = ? ORDER BY id ASC')
+    .prepare(`
+      SELECT
+        ii.*,
+        p.name AS product_name,
+        p.colour AS product_colour,
+        b.name AS brand_name,
+        c.type AS category_type
+      FROM invoice_items ii
+      LEFT JOIN products p ON p.id = ii.product_id
+      LEFT JOIN brands b ON b.id = p.brand_id
+      LEFT JOIN categories c ON c.id = p.category_id
+      WHERE ii.invoice_id = ?
+      ORDER BY ii.id ASC
+    `)
     .all(invoiceId) as InvoiceItemRecord[];
 
   const settings = getAllSettings();

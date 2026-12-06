@@ -7,10 +7,18 @@ interface ModalProps {
   title: string;
   onClose: () => void;
   maxWidthClass?: string;
+  zIndexClass?: string;
   children: ReactNode;
 }
 
-export function Modal({ open, title, onClose, maxWidthClass = 'max-w-lg', children }: ModalProps) {
+export function Modal({
+  open,
+  title,
+  onClose,
+  maxWidthClass = 'max-w-lg',
+  zIndexClass = 'z-50',
+  children
+}: ModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -48,7 +56,7 @@ export function Modal({ open, title, onClose, maxWidthClass = 'max-w-lg', childr
           onClose();
         }
       }}
-      className="animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-teal-950/15 p-4 backdrop-blur-sm"
+      className={`animate-backdrop-enter fixed inset-0 ${zIndexClass} flex items-center justify-center bg-teal-950/20 p-4 backdrop-blur-sm`}
       role="dialog"
       aria-modal="true"
       aria-label={title}

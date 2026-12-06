@@ -72,17 +72,18 @@ describe('Phase 1 Foundation: Database, Migrations & Seed', () => {
 });
 
 describe('Core Lib: GST and Validators', () => {
-  it('extracts GST from 20,000.00 inclusive at 18% with odd paisa assigned to SGST', () => {
+  it('extracts GST from 20,000.00 inclusive at 18% with strictly equal CGST and SGST', () => {
     const intra = calculateLineGst({
       unitPricePaise: 2000000,
       quantity: 1,
       taxPercent: 18,
       isInterState: false
     });
-    expect(intra.taxableValuePaise).toBe(1694915);
-    expect(intra.taxAmountPaise).toBe(305085);
-    expect(intra.cgstPaise).toBe(152542);
+    expect(intra.cgstPaise).toBe(152543);
     expect(intra.sgstPaise).toBe(152543);
+    expect(intra.cgstPaise).toBe(intra.sgstPaise);
+    expect(intra.taxableValuePaise).toBe(1694914);
+    expect(intra.taxAmountPaise).toBe(305086);
     expect(intra.igstPaise).toBe(0);
     expect(intra.lineTotalPaise).toBe(2000000);
 

@@ -74,20 +74,21 @@ describe('Phase 4 Sleek Bill: Districts, GST Summary, and Customer Repository', 
     });
 
     expect(intra.isInterState).toBe(false);
-    expect(intra.subtotalTaxablePaise).toBe(1694915);
-    expect(intra.totalCgstPaise).toBe(152542);
+    expect(intra.subtotalTaxablePaise).toBe(1694914);
+    expect(intra.totalCgstPaise).toBe(152543);
     expect(intra.totalSgstPaise).toBe(152543);
+    expect(intra.totalCgstPaise).toBe(intra.totalSgstPaise);
     expect(intra.totalIgstPaise).toBe(0);
     expect(intra.roundOffPaise).toBe(0);
     expect(intra.grandTotalPaise).toBe(2000000);
     expect(intra.rateBreakdown).toEqual([
       {
         taxPercent: 18,
-        taxableValuePaise: 1694915,
-        cgstPaise: 152542,
+        taxableValuePaise: 1694914,
+        cgstPaise: 152543,
         sgstPaise: 152543,
         igstPaise: 0,
-        totalTaxPaise: 305085,
+        totalTaxPaise: 305086,
       },
     ]);
 

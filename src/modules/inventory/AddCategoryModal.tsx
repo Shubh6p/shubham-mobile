@@ -6,6 +6,8 @@ import { Modal } from '../../components/Modal';
 import { getErrorMessage } from '../../lib/errors';
 import { useToastStore } from '../../stores/toastStore';
 
+import type { CategoryItem } from '../../types/api';
+
 const schema = z.object({
   name: z.string().trim().min(1, 'Category name is required').max(100, 'Max 100 characters'),
   type: z.enum(['accessory', 'other']),
@@ -17,10 +19,11 @@ type FormValues = z.infer<typeof schema>;
 interface AddCategoryModalProps {
   open: boolean;
   onClose: () => void;
-  onCreated: () => void;
+  onCreated: (created?: CategoryItem) => void;
+  zIndexClass?: string;
 }
 
-export function AddCategoryModal({ open, onClose, onCreated }: AddCategoryModalProps) {
+export function AddCategoryModal({ open, onClose, onCreated, zIndexClass }: AddCategoryModalProps) {
   const showToast = useToastStore((s) => s.showToast);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -49,13 +52,13 @@ export function AddCategoryModal({ open, onClose, onCreated }: AddCategoryModalP
     setServerError(null);
     try {
       const catName = values.name.trim().toUpperCase();
-      await window.api.categories.create({
+      const created = await window.api.categories.create({
         name: catName,
         type: values.type,
         hasBrands: values.hasBrands
       });
       showToast(`Category "${catName}" created`, 'success');
-      onCreated();
+      onCreated(created);
       onClose();
     } catch (err) {
       setServerError(getErrorMessage(err));
@@ -63,7 +66,7 @@ export function AddCategoryModal({ open, onClose, onCreated }: AddCategoryModalP
   };
 
   return (
-    <Modal open={open} title="Add New Category" onClose={onClose} maxWidthClass="max-w-md">
+    <Modal open={open} title="Add New Category" onClose={onClose} maxWidthClass="max-w-md" zIndexClass={zIndexClass}>
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         {serverError && (
           <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">

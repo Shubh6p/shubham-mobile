@@ -61,7 +61,7 @@ function createMainWindow(): void {
     height: 800,
     minWidth: 1100,
     minHeight: 700,
-    title: 'Shubham Mobile — Sleek Bill',
+    title: 'Shubham Mobile — Billing',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

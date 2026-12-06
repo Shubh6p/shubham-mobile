@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Banknote,
+  CreditCard,
   Edit3,
   Plus,
   Printer,
+  QrCode,
   Receipt,
   Save,
-  Search,
+  ScanLine,
+  Split,
   Trash2,
   UserPlus,
   X
@@ -14,7 +18,7 @@ import { ProductForm } from '../../components/ProductForm';
 import { getErrorMessage } from '../../lib/errors';
 import { calculateBillSummary } from '../../lib/gst';
 import { formatInr, rupeesToPaise } from '../../lib/money';
-import { useBillingStore, type PaymentMode } from '../../stores/billingStore';
+import { useBillingStore } from '../../stores/billingStore';
 import { useToastStore } from '../../stores/toastStore';
 import type {
   CategoryItem,
@@ -105,7 +109,7 @@ export function BillingPage() {
     );
   }, [setPaymentMode]);
 
-  // Open customer popup first when entering Sleek Bill without a customer
+  // Open customer popup first when entering Billing without a customer
   useEffect(() => {
     if (!customer && !customerPromptDone) {
       setShowCustomerModal(true);
@@ -339,28 +343,40 @@ export function BillingPage() {
     <div className="flex h-full flex-col gap-5">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-600">
-            <Receipt className="h-5 w-5" />
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-md shadow-teal-900/20">
+            <Receipt className="h-6 w-6" />
           </div>
           <div>
-            <h1 className="text-2xl font-semibold text-slate-900">Sleek Bill</h1>
-            <p className="text-xs text-slate-500">
-              GST-inclusive billing &bull; Press <kbd className="rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[11px]">F2</kbd> to focus product search
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900">Generate Invoice</h1>
+              <span className="rounded-full bg-teal-100/90 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-teal-800 ring-1 ring-teal-600/20">
+                POS Billing
+              </span>
+            </div>
+            <p className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
+              <span>Fast Mobile Store Billing</span>
+              <span>&bull;</span>
+              <span>
+                Press <kbd className="rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700 shadow-2xs">F2</kbd> to search products
+              </span>
             </p>
           </div>
         </div>
-        <span
-          className={`rounded-full px-3 py-1 text-xs font-semibold ${
-            billSummary.isInterState
-              ? 'bg-amber-100 text-amber-800'
-              : 'bg-emerald-100 text-emerald-800'
-          }`}
-        >
-          {billSummary.isInterState
-            ? `Inter-State (IGST) • ${customer?.state}`
-            : `Intra-State (CGST + SGST) • ${shopState}`}
-        </span>
+        <div className="flex items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-semibold shadow-xs ${
+              billSummary.isInterState
+                ? 'border border-amber-200 bg-amber-50 text-amber-800'
+                : 'border border-emerald-200 bg-emerald-50 text-emerald-800'
+            }`}
+          >
+            <span className={`h-2 w-2 rounded-full ${billSummary.isInterState ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+            {billSummary.isInterState
+              ? `Inter-State (IGST) • ${customer?.state || 'Other'}`
+              : `Intra-State (CGST & SGST Equal) • ${shopState}`}
+          </span>
+        </div>
       </div>
 
       {/* Main 2-panel workspace */}
@@ -368,41 +384,54 @@ export function BillingPage() {
         {/* LEFT PANEL: Customer + Product Search + Bill Lines */}
         <div className="flex flex-col gap-5 lg:col-span-8">
           {/* Customer Card */}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm transition-all hover:border-slate-300">
             {customer ? (
-              <div className="min-w-0">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Customer</p>
-                <p className="mt-0.5 text-base font-semibold text-slate-900">
-                  {customer.name}{' '}
-                  <span className="ml-2 font-mono text-sm font-normal text-slate-600">{customer.phone}</span>
-                </p>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {[customer.village, customer.district, customer.state, customer.pincode]
-                    .filter(Boolean)
-                    .join(', ') || 'No address entered'}
-                </p>
+              <div className="flex min-w-0 items-center gap-3.5">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-emerald-600 text-sm font-bold text-white shadow-sm ring-2 ring-teal-500/10">
+                  {customer.name.slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="truncate text-sm font-bold tracking-tight text-slate-900">{customer.name}</p>
+                    <span className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
+                      {customer.phone}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate text-xs text-slate-500">
+                    {[customer.village, customer.district, customer.state, customer.pincode]
+                      .filter(Boolean)
+                      .join(', ') || 'No address entered'}
+                  </p>
+                </div>
               </div>
             ) : (
-              <div>
-                <p className="text-sm font-medium text-slate-700">No customer selected yet</p>
-                <p className="text-xs text-slate-500">Enter customer mobile number &amp; address before saving.</p>
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 text-amber-600">
+                  <UserPlus className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-slate-800">No customer selected yet</p>
+                  <p className="text-xs text-slate-500">Customer phone number &amp; address required before finalizing bill.</p>
+                </div>
               </div>
             )}
 
             <button
               type="button"
               onClick={() => setShowCustomerModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-800 shadow-2xs transition-colors hover:bg-teal-100/90 active:scale-95"
             >
               {customer ? <Edit3 className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}
-              <span>{customer ? 'Edit' : 'Add Customer'}</span>
+              <span>{customer ? 'Change Customer' : '+ Add Customer Details'}</span>
             </button>
           </div>
 
           {/* Product Search Combobox with Pinned "+ Add new product" */}
           <div ref={comboboxRef} className="relative">
             <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <div className="pointer-events-none absolute top-1/2 left-3.5 flex -translate-y-1/2 items-center text-teal-600">
+                <ScanLine className="h-4 w-4" />
+              </div>
               <input
                 ref={searchInputRef}
                 type="text"
@@ -412,8 +441,8 @@ export function BillingPage() {
                   setSearchQuery(e.target.value);
                   setSearchOpen(true);
                 }}
-                placeholder="Search product, IMEI or S/N (F2)..."
-                className="w-full rounded-2xl border border-slate-300 bg-white py-3 pr-10 pl-10 text-sm text-slate-900 shadow-xs focus:border-teal-500 focus:outline-none"
+                placeholder="Scan IMEI / Barcode or search phone & accessories (F2)..."
+                className="w-full rounded-2xl border border-slate-300 bg-white py-3 pr-10 pl-10 text-sm font-medium text-slate-900 shadow-sm transition-all focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 focus:outline-none"
               />
               {searchQuery && (
                 <button
@@ -463,11 +492,10 @@ export function BillingPage() {
                             type="button"
                             disabled={outOfStock}
                             onClick={() => void handleSelectSearchItem(item)}
-                            className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left ${
-                              outOfStock
+                            className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left ${outOfStock
                                 ? 'cursor-not-allowed bg-slate-50 text-slate-400'
                                 : 'hover:bg-slate-50'
-                            }`}
+                              }`}
                           >
                             <div className="min-w-0">
                               <p className={`truncate text-sm font-medium ${outOfStock ? 'text-slate-400' : 'text-slate-900'}`}>
@@ -632,7 +660,7 @@ export function BillingPage() {
 
               {billSummary.isInterState ? (
                 <div className="flex justify-between text-slate-600">
-                  <dt>IGST</dt>
+                  <dt>IGST (Inter-State)</dt>
                   <dd className="font-mono font-medium text-slate-900">
                     {formatInr(billSummary.totalIgstPaise)}
                   </dd>
@@ -640,13 +668,19 @@ export function BillingPage() {
               ) : (
                 <>
                   <div className="flex justify-between text-slate-600">
-                    <dt>CGST</dt>
+                    <dt className="flex items-center gap-1.5">
+                      <span>CGST</span>
+                      <span className="text-[10px] font-semibold text-teal-600">(Equal Split)</span>
+                    </dt>
                     <dd className="font-mono font-medium text-slate-900">
                       {formatInr(billSummary.totalCgstPaise)}
                     </dd>
                   </div>
                   <div className="flex justify-between text-slate-600">
-                    <dt>SGST</dt>
+                    <dt className="flex items-center gap-1.5">
+                      <span>SGST</span>
+                      <span className="text-[10px] font-semibold text-teal-600">(Equal Split)</span>
+                    </dt>
                     <dd className="font-mono font-medium text-slate-900">
                       {formatInr(billSummary.totalSgstPaise)}
                     </dd>
@@ -657,21 +691,32 @@ export function BillingPage() {
               <div className="flex justify-between text-slate-600">
                 <dt>Round Off</dt>
                 <dd className="font-mono font-medium text-slate-900">
-                  {formatInr(billSummary.roundOffPaise)}
-                </dd>
-              </div>
-
-              <div className="flex items-baseline justify-between border-t border-slate-200 pt-3">
-                <dt className="text-base font-semibold text-slate-900">Grand Total</dt>
-                <dd className="font-mono text-2xl font-bold text-teal-600">
-                  {formatInr(billSummary.grandTotalPaise)}
+                  {billSummary.roundOffPaise > 0
+                    ? `+${formatInr(billSummary.roundOffPaise)}`
+                    : formatInr(billSummary.roundOffPaise)}
                 </dd>
               </div>
             </dl>
 
-            <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700">
-              {billSummary.amountInWords}
-            </p>
+            {/* Elevated Grand Total Card */}
+            <div className="mt-4 overflow-hidden rounded-2xl bg-gradient-to-br from-slate-950 via-slate-900 to-zinc-900 p-4 text-white shadow-lg ring-1 ring-white/10">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-teal-400">
+                  Total Amount Payable
+                </span>
+                <span className="rounded-full bg-teal-500/20 px-2 py-0.5 text-[10px] font-bold text-teal-300 ring-1 ring-teal-500/30">
+                  {billSummary.isInterState ? 'IGST Included' : 'CGST & SGST Equal'}
+                </span>
+              </div>
+              <div className="mt-2 flex items-baseline justify-between">
+                <span className="font-mono text-3xl font-extrabold tracking-tight text-white">
+                  {formatInr(billSummary.grandTotalPaise)}
+                </span>
+              </div>
+              <p className="mt-2.5 truncate border-t border-white/10 pt-2 text-[11px] font-medium text-slate-300">
+                {billSummary.amountInWords}
+              </p>
+            </div>
 
             {/* GST Summary by Rate */}
             {billSummary.rateBreakdown.length > 0 && (
@@ -719,20 +764,30 @@ export function BillingPage() {
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-700">Payment Mode</label>
                 <div className="grid grid-cols-4 gap-2">
-                  {(['cash', 'upi', 'card', 'mixed'] as PaymentMode[]).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setPaymentMode(mode)}
-                      className={`rounded-xl border px-2 py-2 text-xs font-semibold uppercase transition-colors ${
-                        paymentMode === mode
-                          ? 'border-teal-600 bg-teal-600 text-white'
-                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      {mode}
-                    </button>
-                  ))}
+                  {[
+                    { id: 'cash' as const, label: 'Cash', icon: Banknote },
+                    { id: 'upi' as const, label: 'UPI', icon: QrCode },
+                    { id: 'card' as const, label: 'Card', icon: CreditCard },
+                    { id: 'mixed' as const, label: 'Mixed', icon: Split }
+                  ].map((tab) => {
+                    const Icon = tab.icon;
+                    const isSelected = paymentMode === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setPaymentMode(tab.id)}
+                        className={`flex flex-col items-center justify-center gap-1 rounded-xl border py-2.5 px-1 text-xs font-semibold uppercase transition-all shadow-2xs ${
+                          isSelected
+                            ? 'border-teal-600 bg-teal-600 text-white shadow-sm ring-2 ring-teal-600/20'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        <Icon className={`h-4 w-4 ${isSelected ? 'text-white' : 'text-slate-500'}`} />
+                        <span className="text-[11px]">{tab.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* Payment Mode Details */}
@@ -913,16 +968,16 @@ export function BillingPage() {
       </div>
 
       {/* Bottom Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-5 py-3.5 shadow-sm">
         <button
           type="button"
           onClick={() => {
             clearBill();
             showToast('Bill cleared', 'info');
           }}
-          className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-600 transition-colors hover:border-rose-300 hover:bg-rose-50/50 hover:text-rose-700 active:scale-95"
         >
-          Clear
+          Clear Current Bill
         </button>
 
         <div className="flex items-center gap-3">
@@ -930,20 +985,21 @@ export function BillingPage() {
             type="button"
             disabled={issuing}
             onClick={() => void handleIssueBill(false)}
-            className="inline-flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-5 py-2.5 text-sm font-semibold text-teal-700 hover:bg-teal-100 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-semibold text-slate-700 shadow-2xs transition-all hover:bg-slate-50 active:scale-95 disabled:opacity-50"
           >
-            <Save className="h-4 w-4" />
+            <Save className="h-4 w-4 text-slate-500" />
             <span>{issuing ? 'Saving...' : 'Save Bill'}</span>
+            <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">F8</kbd>
           </button>
 
           <button
             type="button"
             disabled={issuing}
             onClick={() => void handleIssueBill(true)}
-            className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-teal-700 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-teal-600 via-teal-500 to-emerald-600 px-6 py-2.5 text-xs font-bold text-white shadow-md shadow-teal-700/20 transition-all hover:brightness-105 active:scale-95 disabled:opacity-50"
           >
             <Printer className="h-4 w-4" />
-            <span>{issuing ? 'Saving...' : 'Save & Print'}</span>
+            <span>{issuing ? 'Processing...' : 'Save & Print Invoice'}</span>
           </button>
         </div>
       </div>
@@ -966,6 +1022,9 @@ export function BillingPage() {
           onClose={() => setShowAddProductModal(false)}
           onSaved={handleProductCreatedFromBill}
           categories={categories}
+          onCategoryCreated={(newCat) => {
+            setCategories((prev) => (prev.some((c) => c.id === newCat.id) ? prev : [...prev, newCat]));
+          }}
           lockCategoryAndBrand={false}
           defaultTaxPercent={defaultTaxPercent}
         />

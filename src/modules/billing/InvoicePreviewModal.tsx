@@ -3,7 +3,7 @@ import { Ban, Edit3, FileDown, PlusCircle, Printer, Trash2 } from 'lucide-react'
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Modal } from '../../components/Modal';
 import { getErrorMessage } from '../../lib/errors';
-import { buildInvoiceHtml, getInvoiceLayoutMode } from '../../lib/invoiceTemplate';
+import { buildInvoiceHtml, getInvoiceLayoutMode, type InvoicePageSize } from '../../lib/invoiceTemplate';
 import { useToastStore } from '../../stores/toastStore';
 import type { InvoiceDetail } from '../../types/api';
 import { EditInvoiceModal } from '../invoices/EditInvoiceModal';
@@ -35,6 +35,7 @@ export function InvoicePreviewModal({
 }: InvoicePreviewModalProps) {
   const showToast = useToastStore((s) => s.showToast);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
+  const [pageSize, setPageSize] = useState<InvoicePageSize>('half-a4');
   const [printing, setPrinting] = useState(false);
   const [savingPdf, setSavingPdf] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
@@ -74,9 +75,10 @@ export function InvoicePreviewModal({
     if (!detail || printing) return;
     setPrinting(true);
     try {
-      const res = await window.api.invoices.print(detail.invoice.id);
+      const res = await window.api.invoices.print(detail.invoice.id, pageSize);
+      const sizeTag = pageSize === 'half-a4' ? 'Half-A4' : pageSize.toUpperCase();
       if (res.printed) {
-        showToast(`Sent ${detail.invoice.invoice_no} to printer.`, 'success');
+        showToast(`Sent ${detail.invoice.invoice_no} to printer (${sizeTag}).`, 'success');
       } else {
         showToast(res.failureReason || 'Print was cancelled.', 'info');
       }
@@ -104,9 +106,10 @@ export function InvoicePreviewModal({
     if (!detail || savingPdf) return;
     setSavingPdf(true);
     try {
-      const res = await window.api.invoices.savePdf(detail.invoice.id);
+      const res = await window.api.invoices.savePdf(detail.invoice.id, pageSize);
+      const sizeTag = pageSize === 'half-a4' ? 'Half-A4' : pageSize.toUpperCase();
       if (!res.canceled && res.filePath) {
-        showToast(`Saved PDF: ${res.filePath}`, 'success');
+        showToast(`Saved PDF (${sizeTag}): ${res.filePath}`, 'success');
       }
     } catch (err) {
       showToast(getErrorMessage(err), 'error');
@@ -117,8 +120,8 @@ export function InvoicePreviewModal({
 
   const html = useMemo(() => {
     if (!detail) return '';
-    return buildInvoiceHtml(detail, logoDataUrl, { previewMode: true });
-  }, [detail, logoDataUrl]);
+    return buildInvoiceHtml(detail, logoDataUrl, { previewMode: true, pageSize });
+  }, [detail, logoDataUrl, pageSize]);
 
   const layoutLabel = useMemo(() => {
     if (!detail) return '';
@@ -174,11 +177,29 @@ export function InvoicePreviewModal({
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-600">
-            <div>
-              <span className="font-semibold text-slate-800">{layoutLabel}</span>
-              <span className="ml-2 text-slate-500">
-                &bull; {detail.items.length} line{detail.items.length === 1 ? '' : 's'}
-              </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <div>
+                <span className="font-semibold text-slate-800">{layoutLabel}</span>
+                <span className="ml-2 text-slate-500">
+                  &bull; {detail.items.length} line{detail.items.length === 1 ? '' : 's'}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 border-l border-slate-300 pl-3">
+                <label htmlFor="preview-page-size" className="font-medium text-slate-600">
+                  Page Size:
+                </label>
+                <select
+                  id="preview-page-size"
+                  value={pageSize}
+                  onChange={(e) => setPageSize(e.target.value as InvoicePageSize)}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-xs hover:border-slate-400 focus:border-teal-500 focus:outline-none"
+                >
+                  <option value="half-a4">Half A4 (Default)</option>
+                  <option value="a5">A5 (Compact)</option>
+                  <option value="a4">Full A4</option>
+                  <option value="letter">Letter</option>
+                </select>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

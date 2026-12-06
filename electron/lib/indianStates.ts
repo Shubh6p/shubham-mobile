@@ -83,4 +83,11 @@ export function formatPlaceOfSupply(stateName?: string | null): string {
   return entry ? `${clean} (${entry.alpha} - ${entry.code})` : clean;
 }
 
+export function formatPlaceOfSupplyShort(stateName?: string | null): string {
+  const clean = (stateName ?? '').trim();
+  if (!clean) return '—';
+  const entry = GST_STATE_CODES[clean];
+  return entry ? `${entry.alpha} (${entry.code})` : clean;
+}
+
 

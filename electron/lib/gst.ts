@@ -45,8 +45,9 @@ export interface BillSummaryResult {
 }
 
 /**
- * Pure GST-inclusive extraction per Section 6.4.
- * When GST has an odd paisa on intra-state split, the extra paisa goes to SGST.
+ * Pure GST-inclusive extraction.
+ * CGST and SGST are always strictly equal (50/50 split).
+ * Any fractional paisa difference is reconciled through the taxable amount and final round-off.
  */
 export function calculateLineGst(input: LineTaxInput): LineTaxResult {
   const lineTotalPaise = Math.round(input.unitPricePaise * input.quantity);
@@ -61,22 +62,25 @@ export function calculateLineGst(input: LineTaxInput): LineTaxResult {
     };
   }
 
-  const taxableValuePaise = Math.round((lineTotalPaise * 100) / (100 + input.taxPercent));
-  const taxAmountPaise = lineTotalPaise - taxableValuePaise;
+  const rawTaxable = Math.round((lineTotalPaise * 100) / (100 + input.taxPercent));
+  const rawTax = lineTotalPaise - rawTaxable;
 
   if (input.isInterState) {
     return {
       lineTotalPaise,
-      taxableValuePaise,
-      taxAmountPaise,
+      taxableValuePaise: rawTaxable,
+      taxAmountPaise: rawTax,
       cgstPaise: 0,
       sgstPaise: 0,
-      igstPaise: taxAmountPaise
+      igstPaise: rawTax
     };
   }
 
-  const cgstPaise = Math.floor(taxAmountPaise / 2);
-  const sgstPaise = taxAmountPaise - cgstPaise;
+  // CGST and SGST must always be strictly equal
+  const cgstPaise = Math.round(rawTax / 2);
+  const sgstPaise = cgstPaise;
+  const taxAmountPaise = cgstPaise + sgstPaise;
+  const taxableValuePaise = lineTotalPaise - taxAmountPaise;
 
   return {
     lineTotalPaise,

@@ -6,6 +6,7 @@ import {
   Building2,
   Database,
   FileCheck2,
+  FolderOpen,
   HardDriveDownload,
   HardDriveUpload,
   ImagePlus,
@@ -45,6 +46,11 @@ const settingsSchema = z.object({
     .min(1, 'Invoice prefix is required')
     .max(15, 'Max 15 characters')
     .regex(/^[A-Za-z0-9-]+$/, 'Letters, numbers, and hyphens only'),
+  start_invoice_number: z
+    .number({ invalid_type_error: 'Enter a valid number' })
+    .int('Must be a whole number')
+    .min(1, 'Minimum starting bill number is 1')
+    .max(999999, 'Max 999,999'),
   default_tax_percent: z.number().refine((v) => TAX_OPTIONS.includes(v), 'Select valid GST %'),
   default_payment_mode: z.enum(['cash', 'upi', 'card', 'mixed']),
   low_stock_default: z.number().int().min(0, 'Must be >= 0').max(999, 'Max 999'),
@@ -88,12 +94,13 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
       shop_state: 'Bihar',
       gstin: '10BDSPP7152G1ZF',
       invoice_prefix: 'SM',
+      start_invoice_number: 1,
       default_tax_percent: 18,
       default_payment_mode: 'cash',
       low_stock_default: 2,
       terms_text:
         'Goods Once Sold Will Not Be Taken Back.\nProducts under warranty will be covered from authorised service centre.\nThis is a computer generated bill signature is not required.',
-      bill_footer_note: 'Thank you for shopping with SHUBHAM MOBILE!'
+      bill_footer_note: 'Thankyou for shopping with\nSHUBHAM MOBILE!'
     }
   });
 
@@ -127,13 +134,14 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
           shop_state: all.shop_state || 'Bihar',
           gstin: all.gstin || '10BDSPP7152G1ZF',
           invoice_prefix: all.invoice_prefix || 'SM',
+          start_invoice_number: Number.parseInt(all.start_invoice_number || '1', 10) || 1,
           default_tax_percent: Number.parseInt(all.default_tax_percent || '18', 10) || 18,
           default_payment_mode: paymentMode,
           low_stock_default: Number.parseInt(all.low_stock_default || '2', 10) || 2,
           terms_text:
             all.terms_text ??
             'Goods Once Sold Will Not Be Taken Back.\nProducts under warranty will be covered from authorised service centre.\nThis is a computer generated bill signature is not required.',
-          bill_footer_note: all.bill_footer_note ?? 'Thank you for shopping with SHUBHAM MOBILE!'
+          bill_footer_note: all.bill_footer_note ?? 'Thankyou for shopping with\nSHUBHAM MOBILE!'
         });
       } catch (err) {
         showToast(getErrorMessage(err), 'error');
@@ -332,7 +340,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
               <h2 className="text-base font-semibold text-slate-900">Billing &amp; Inventory Defaults</h2>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">Invoice Prefix *</label>
                 <input
@@ -343,6 +351,21 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
                 />
                 {errors.invoice_prefix && (
                   <p className="mt-1 text-xs text-rose-600">{errors.invoice_prefix.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">Start Bill No. From *</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={999999}
+                  placeholder="e.g. 1 or 500"
+                  {...register('start_invoice_number', { valueAsNumber: true })}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-500 focus:outline-none"
+                />
+                {errors.start_invoice_number && (
+                  <p className="mt-1 text-xs text-rose-600">{errors.start_invoice_number.message}</p>
                 )}
               </div>
 
@@ -452,7 +475,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
                 <div className="text-right">
                   <p className="text-xs font-bold text-slate-900">TAX INVOICE</p>
                   <p className="mt-0.5 font-mono text-[11px] text-slate-600">
-                    {(previewValues.invoice_prefix || 'SM').toUpperCase()}-2026-27-00001
+                    {(previewValues.invoice_prefix || 'SM').toUpperCase()}-2026-27-{String(previewValues.start_invoice_number || 1).padStart(5, '0')}
                   </p>
                 </div>
               </div>
@@ -528,12 +551,35 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
                 </div>
 
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
-                  <p className="font-semibold text-slate-800">
-                    Daily Auto-Backup: Active (last 30 kept)
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-semibold text-slate-800">
+                      Daily Auto-Backup: Active (last 30 kept)
+                    </p>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const res = await window.api.backup.selectDirectory();
+                          if (!res.canceled && res.dirPath) {
+                            setAutoBackupDir(res.dirPath);
+                            const overview = await window.api.backup.getOverview();
+                            setAutoBackups(overview.autoBackups);
+                            setLastAutoBackupTime(overview.lastAutoBackupTime ?? null);
+                            showToast(`Backup folder changed to: ${res.dirPath}`, 'success');
+                          }
+                        } catch (err) {
+                          showToast(getErrorMessage(err), 'error');
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-teal-700 shadow-xs hover:bg-slate-100"
+                    >
+                      <FolderOpen className="h-3.5 w-3.5 text-teal-600" />
+                      <span>Change Folder</span>
+                    </button>
+                  </div>
                   {autoBackupDir && (
-                    <p className="mt-1 break-all font-mono text-[11px] text-slate-500">
-                      {autoBackupDir}
+                    <p className="mt-1.5 break-all font-mono text-[11px] text-slate-700">
+                      Folder: {autoBackupDir}
                     </p>
                   )}
                   <p className="mt-1.5 text-[11px] text-slate-500">

@@ -58,7 +58,7 @@ describe('Phase 5 Invoice Issuing, Numbering, Rollback & Print Template', () => 
       default_tax_percent: 18,
       default_payment_mode: 'cash',
       low_stock_default: 2,
-      terms_text: 'Goods Once Sold Will Not Be Taken Back.\nProducts under warranty will be covered from authorised service centre.',
+      terms_text: 'Goods Once Sold Will Not Be Taken Back.\nProducts under warranty will be covered from authorised service centre.\nThis is a computer generated bill signature is not required.',
       bill_footer_note: 'Thank you for shopping at Shubham Mobile!'
     });
 
@@ -399,26 +399,24 @@ describe('Phase 5 Invoice Issuing, Numbering, Rollback & Print Template', () => 
       paymentMode: 'cash'
     });
 
-    const halfHtml = buildInvoiceHtml(issued, null);
-    expect(halfHtml).toContain('@page {');
-    expect(halfHtml).toContain('size: A4 portrait;');
-    expect(halfHtml).toContain('height: 148.5mm;');
-    expect(halfHtml).toContain('SHUBHAM MOBILE');
-    expect(halfHtml).toContain('10BDSPP7152G1ZF');
-    expect(halfHtml).toContain('INV-2026-27-00001');
-    expect(halfHtml).toContain('₹ One Thousand Only');
+    // Default is half-A4 (half of A4 size)
+    const defaultHtml = buildInvoiceHtml(issued, null);
+    expect(defaultHtml).toContain('@page { size: A4 portrait;');
+    expect(defaultHtml).toContain('148.5mm');
+    expect(defaultHtml).toContain('SHUBHAM MOBILE');
+    expect(defaultHtml).toContain('10BDSPP7152G1ZF');
+    expect(defaultHtml).toContain('INV-2026-27-00001');
+    expect(defaultHtml).toContain('One Thousand Only');
 
-    // Simulate 12-item bill -> must switch to full-a4 layout
-    const twelveLineDetail = {
-      ...issued,
-      items: Array.from({ length: 12 }, (_, idx) => ({
-        ...issued.items[0],
-        id: idx + 1,
-        description: `Item ${idx + 1}`
-      }))
-    };
-    const fullHtml = buildInvoiceHtml(twelveLineDetail, null);
-    expect(fullHtml).toContain('class="sheet full-a4"');
+    // Test Full A4, A5, and Letter page sizes
+    const a4Html = buildInvoiceHtml(issued, null, { pageSize: 'a4' });
+    expect(a4Html).toContain('min-height: 297mm;');
+
+    const a5Html = buildInvoiceHtml(issued, null, { pageSize: 'a5' });
+    expect(a5Html).toContain('@page { size: A5 portrait;');
+
+    const letterHtml = buildInvoiceHtml(issued, null, { pageSize: 'letter' });
+    expect(letterHtml).toContain('@page { size: letter portrait;');
   });
 
   it('deletes bill with restock, rolls back latest bill number, and deletes customer only if no other bills exist', () => {
@@ -693,5 +691,27 @@ describe('Phase 5 Invoice Issuing, Numbering, Rollback & Print Template', () => 
 
     // Cable quantity went from 15 to 14 (1 sold)
     expect(getProductById(cableRes.product.id)?.quantity).toBe(14);
+
+    // Verify rejecting when editing invoice requests more quantity than available
+    expect(() =>
+      updateInvoice({
+        invoiceId: initialInv.invoice.id,
+        customer: { name: 'KISHORE KUMAR', phone: '9876543210' },
+        lines: [
+          {
+            productId: chargerRes.product.id,
+            stockItemId: null,
+            description: 'Charger Adapter',
+            quantity: 999, // exceeds total 10 available
+            unitPricePaise: 50000,
+            taxPercent: 18
+          }
+        ],
+        paymentMode: 'cash'
+      })
+    ).toThrow(/Insufficient stock/);
+
+    // Stock must remain unchanged after failed transaction
+    expect(getProductById(chargerRes.product.id)?.quantity).toBe(7);
   });
 });
