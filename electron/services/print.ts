@@ -20,9 +20,22 @@ function getElectronPageSize(size?: InvoicePageSize): 'A4' | 'A5' | 'Letter' {
   return 'A4';
 }
 
+function getPdfPageSize(
+  size?: InvoicePageSize
+): 'A4' | 'A5' | 'Letter' | { width: number; height: number } {
+  if (size === 'half-a4') {
+    // Half-A4 exact dimensions in inches (210mm x 148.5mm)
+    return { width: 210 / 25.4, height: 148.5 / 25.4 };
+  }
+  if (size === 'a5') return 'A5';
+  if (size === 'letter') return 'Letter';
+  return 'A4';
+}
+
 async function createHiddenInvoiceWindow(
   invoiceId: number,
-  pageSize: InvoicePageSize = 'half-a4'
+  pageSize: InvoicePageSize = 'half-a4',
+  forPdf: boolean = false
 ): Promise<{
   win: BrowserWindow;
   invoiceNo: string;
@@ -32,7 +45,7 @@ async function createHiddenInvoiceWindow(
     throw new Error('Invoice not found.');
   }
   const logoDataUrl = getShopLogoDataUrl();
-  const html = buildInvoiceHtml(detail, logoDataUrl, { previewMode: false, pageSize });
+  const html = buildInvoiceHtml(detail, logoDataUrl, { previewMode: false, pageSize, forPdf });
 
   const isHalfA4 = pageSize === 'half-a4';
   const isA5 = pageSize === 'a5';
@@ -91,8 +104,8 @@ export async function saveInvoicePdf(
   parentWindow?: BrowserWindow | null,
   pageSize: InvoicePageSize = 'half-a4'
 ): Promise<{ canceled: boolean; filePath: string | null }> {
-  const { win, invoiceNo } = await createHiddenInvoiceWindow(invoiceId, pageSize);
-  const electronPageSize = getElectronPageSize(pageSize);
+  const { win, invoiceNo } = await createHiddenInvoiceWindow(invoiceId, pageSize, true);
+  const pdfPageSize = getPdfPageSize(pageSize);
 
   try {
     const billsDir = path.join(app.getPath('documents'), 'ShopBills');
@@ -114,7 +127,8 @@ export async function saveInvoicePdf(
     }
 
     const pdfBuffer = await win.webContents.printToPDF({
-      pageSize: electronPageSize,
+      pageSize: pdfPageSize,
+      preferCSSPageSize: true,
       printBackground: true,
       margins: { top: 0, bottom: 0, left: 0, right: 0 }
     });

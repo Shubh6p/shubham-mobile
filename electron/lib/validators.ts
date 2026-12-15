@@ -159,7 +159,7 @@ export const settingsUpdateSchema = z.object({
     .transform((v) => Number(v))
     .refine((v) => (ALLOWED_TAX_RATES as readonly number[]).includes(v), 'Tax % must be 0, 5, 12, 18, or 28')
     .transform((v) => String(v)),
-  default_payment_mode: z.enum(['cash', 'upi', 'card', 'mixed']),
+  default_payment_mode: z.enum(['cash', 'upi', 'card', 'mixed', 'emi']),
   low_stock_default: z
     .union([z.string(), z.number()])
     .transform((v) => Number(v))
@@ -199,7 +199,7 @@ export const invoiceLineInputSchema = z.object({
 export const issueInvoiceSchema = z.object({
   customer: customerUpsertSchema,
   lines: z.array(invoiceLineInputSchema).min(1, 'Add at least one item to issue an invoice'),
-  paymentMode: z.enum(['cash', 'upi', 'card', 'mixed']),
+  paymentMode: z.enum(['cash', 'upi', 'card', 'mixed', 'emi']),
   paymentDetails: z.string().trim().max(2000).optional().nullable().default(null),
   notes: z.string().trim().max(500).optional().default('')
 });
@@ -218,7 +218,7 @@ export const updateInvoiceLineSchema = z.object({
 export const updateInvoiceSchema = z.object({
   invoiceId: z.number().int().positive('Invalid invoice ID'),
   customer: customerUpsertSchema,
-  paymentMode: z.enum(['cash', 'upi', 'card', 'mixed']),
+  paymentMode: z.enum(['cash', 'upi', 'card', 'mixed', 'emi']),
   paymentDetails: z.string().trim().max(2000).optional().nullable().default(null),
   notes: z.string().trim().max(500).optional().default(''),
   lines: z.array(updateInvoiceLineSchema).min(1, 'Invoice must have at least one item').optional()
@@ -232,7 +232,7 @@ export const cancelInvoiceSchema = z.object({
 export const salesFilterSchema = z.object({
   fromDate: z.string().trim().optional().default(''),
   toDate: z.string().trim().optional().default(''),
-  paymentMode: z.enum(['all', 'cash', 'upi', 'card', 'mixed']).optional().default('all'),
+  paymentMode: z.enum(['all', 'cash', 'upi', 'card', 'mixed', 'emi']).optional().default('all'),
   status: z.enum(['all', 'active', 'cancelled']).optional().default('all'),
   search: z.string().trim().max(100).optional().default(''),
   page: z.number().int().positive().optional().default(1),

@@ -100,6 +100,31 @@ function formatPaymentModeHtml(paymentMode: string, paymentDetailsJson: string |
         return `Payment Mode: <strong>MIXED</strong> &bull; ${parts.join(' | ')}`;
       }
     }
+    if (paymentMode === 'emi') {
+      const providerLabel = details.provider ? ` (${escapeHtml(String(details.provider))})` : '';
+      let line1 = `Payment Mode: <strong>EMI${providerLabel}</strong>`;
+      if (typeof details.downpaymentPaise === 'number') {
+        const dpMode = details.downpaymentMode ? ` (${escapeHtml(String(details.downpaymentMode).toUpperCase())})` : '';
+        line1 += ` &bull; Downpayment: &#8377; ${formatGrandTotal(details.downpaymentPaise)}${dpMode}`;
+      }
+
+      const line2Parts: string[] = [];
+      if (typeof details.tenureMonths === 'number' && typeof details.emiAmountPaise === 'number') {
+        line2Parts.push(`${details.tenureMonths} mo &times; &#8377; ${formatGrandTotal(details.emiAmountPaise)}/mo`);
+      }
+      if (typeof details.downpaymentPaise === 'number' && typeof details.tenureMonths === 'number' && typeof details.emiAmountPaise === 'number') {
+        const totalPayablePaise = Math.round((details.downpaymentPaise + details.tenureMonths * details.emiAmountPaise) / 100) * 100;
+        line2Parts.push(`Total Payable: &#8377; ${formatGrandTotal(totalPayablePaise)}`);
+      }
+      if (details.loanRef) {
+        line2Parts.push(`Ref: ${escapeHtml(String(details.loanRef))}`);
+      }
+
+      if (line2Parts.length > 0) {
+        return `${line1}<br />${line2Parts.join(' | ')}`;
+      }
+      return line1;
+    }
   } catch {
     return `Payment Mode: <strong>${escapeHtml(modeUpper)}</strong> &bull; ${escapeHtml(paymentDetailsJson)}`;
   }
@@ -134,10 +159,11 @@ function formatFooterNoteHtml(footerNote: string | undefined | null, shopName: s
 export function buildInvoiceHtml(
   detail: InvoiceDetail,
   logoDataUrl: string | null,
-  options?: { previewMode?: boolean; pageSize?: InvoicePageSize }
+  options?: { previewMode?: boolean; pageSize?: InvoicePageSize; forPdf?: boolean }
 ): string {
   const { invoice, items, summary, shop } = detail;
   const previewMode = Boolean(options?.previewMode);
+  const forPdf = Boolean(options?.forPdf);
   const pageSize: InvoicePageSize = options?.pageSize ?? 'half-a4';
   const isInter = summary.isInterState;
   const { date, time } = formatIndianDateTime(invoice.invoice_date);
@@ -235,14 +261,11 @@ export function buildInvoiceHtml(
   const infoSvg = `<svg width="11" height="11" viewBox="0 0 24 24" fill="#2a5c73" class="info-svg"><circle cx="12" cy="5" r="1.8"/><path d="M10 9h3v8h1.5v2h-5v-2H11v-6h-1V9z"/></svg>`;
 
   const pageSizeStyle = isHalfA4
-    ? `@page { size: A4 portrait; margin: 0; }
+    ? `@page { size: ${forPdf ? '210mm 148.5mm' : 'A4 portrait'}; margin: 0; }
        .sheet {
          width: 210mm;
-         height: 148.5mm;
          min-height: 148.5mm;
-         max-height: 148.5mm;
          box-sizing: border-box;
-         overflow: hidden;
          padding: 4.5mm 7mm;
          font-size: 7.4pt;
          line-height: 1.22;

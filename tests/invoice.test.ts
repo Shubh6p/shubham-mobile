@@ -408,6 +408,9 @@ describe('Phase 5 Invoice Issuing, Numbering, Rollback & Print Template', () => 
     expect(defaultHtml).toContain('INV-2026-27-00001');
     expect(defaultHtml).toContain('One Thousand Only');
 
+    const halfA4PdfHtml = buildInvoiceHtml(issued, null, { pageSize: 'half-a4', forPdf: true });
+    expect(halfA4PdfHtml).toContain('@page { size: 210mm 148.5mm;');
+
     // Test Full A4, A5, and Letter page sizes
     const a4Html = buildInvoiceHtml(issued, null, { pageSize: 'a4' });
     expect(a4Html).toContain('min-height: 297mm;');
@@ -713,5 +716,57 @@ describe('Phase 5 Invoice Issuing, Numbering, Rollback & Print Template', () => 
 
     // Stock must remain unchanged after failed transaction
     expect(getProductById(chargerRes.product.id)?.quantity).toBe(7);
+  });
+
+  it('issues an EMI invoice with downpayment, tenure, and monthly EMI while keeping GST on the phone price', () => {
+    setupDbWithShopSettings();
+    const cats = listActiveCategories();
+    const phones = cats.find((c) => c.type === 'phone')!;
+    const brand = listBrandsByCategory(phones.id)[0];
+
+    const phoneRes = saveProductWithStock({
+      categoryId: phones.id,
+      brandId: brand.id,
+      name: 'EMI Phone',
+      colour: 'Black',
+      trackMode: 'unit',
+      pricePaise: 1200000, // ₹12,000 GST-inclusive selling price
+      taxPercent: 18,
+      imei1: makeValidImei('86420951372482')
+    });
+
+    const phoneUnit = listStockItemsByProduct(phoneRes.product.id)[0];
+
+    const issued = issueInvoice({
+      customer: { name: 'RAMESH YADAV', phone: '9876543210' },
+      lines: [
+        {
+          productId: phoneRes.product.id,
+          stockItemId: phoneUnit.id,
+          unitPricePaise: 1200000,
+          taxPercent: 18,
+          quantity: 1
+        }
+      ],
+      paymentMode: 'emi',
+      paymentDetails: JSON.stringify({
+        provider: 'Bajaj Finserv',
+        loanRef: 'BAJ-10099',
+        downpaymentPaise: 300000, // ₹3,000
+        downpaymentMode: 'cash',
+        tenureMonths: 12,
+        emiAmountPaise: 100000 // ₹1,000/mo -> total payable ₹15,000
+      })
+    });
+
+    expect(issued.invoice.payment_mode).toBe('emi');
+    expect(issued.invoice.grand_total).toBe(1200000);
+
+    const html = buildInvoiceHtml(issued, null);
+    expect(html).toContain('EMI (Bajaj Finserv)');
+    expect(html).toContain('Downpayment: &#8377; 3,000 (CASH)');
+    expect(html).toContain('12 mo &times; &#8377; 1,000/mo');
+    expect(html).toContain('Total Payable: &#8377; 15,000');
+    expect(html).toContain('Ref: BAJ-10099');
   });
 });

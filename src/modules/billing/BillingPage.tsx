@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Banknote,
+  CalendarClock,
   CreditCard,
   Edit3,
   Plus,
@@ -14,6 +15,7 @@ import {
   UserPlus,
   X
 } from 'lucide-react';
+import { EmiPaymentFields, validateAndBuildEmiDetails } from '../../components/EmiPaymentFields';
 import { ProductForm } from '../../components/ProductForm';
 import { getErrorMessage } from '../../lib/errors';
 import { calculateBillSummary } from '../../lib/gst';
@@ -49,6 +51,12 @@ export function BillingPage() {
     mixedCardText,
     mixedUpiRrn,
     mixedCardTxnId,
+    emiProvider,
+    emiLoanRef,
+    emiDownpaymentText,
+    emiDownpaymentMode,
+    emiTenureText,
+    emiMonthlyText,
     notes,
     setCustomer,
     setCustomerPromptDone,
@@ -66,6 +74,13 @@ export function BillingPage() {
     setMixedCardText,
     setMixedUpiRrn,
     setMixedCardTxnId,
+    setEmiProvider,
+    setEmiLoanRef,
+    setEmiDownpaymentText,
+    setEmiDownpaymentMode,
+    setEmiTenureText,
+    setEmiMonthlyText,
+    resetEmiFields,
     setNotes,
     clearBill
   } = useBillingStore();
@@ -100,7 +115,8 @@ export function BillingPage() {
           settings.default_payment_mode === 'cash' ||
           settings.default_payment_mode === 'upi' ||
           settings.default_payment_mode === 'card' ||
-          settings.default_payment_mode === 'mixed'
+          settings.default_payment_mode === 'mixed' ||
+          settings.default_payment_mode === 'emi'
         ) {
           setPaymentMode(settings.default_payment_mode);
         }
@@ -301,6 +317,23 @@ export function BillingPage() {
         upiRrn: mixedUpiRrn.trim() || undefined,
         cardTxnId: mixedCardTxnId.trim() || undefined
       });
+    } else if (paymentMode === 'emi') {
+      const emiCheck = validateAndBuildEmiDetails(
+        {
+          provider: emiProvider,
+          loanRef: emiLoanRef,
+          downpaymentText: emiDownpaymentText,
+          downpaymentMode: emiDownpaymentMode,
+          tenureText: emiTenureText,
+          monthlyText: emiMonthlyText
+        },
+        billSummary.grandTotalPaise
+      );
+      if (!emiCheck.ok) {
+        showToast(emiCheck.error, 'error');
+        return;
+      }
+      paymentDetailsJson = emiCheck.json;
     }
 
     setIssuing(true);
@@ -763,12 +796,13 @@ export function BillingPage() {
             <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-700">Payment Mode</label>
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-5 gap-1.5">
                   {[
                     { id: 'cash' as const, label: 'Cash', icon: Banknote },
                     { id: 'upi' as const, label: 'UPI', icon: QrCode },
                     { id: 'card' as const, label: 'Card', icon: CreditCard },
-                    { id: 'mixed' as const, label: 'Mixed', icon: Split }
+                    { id: 'mixed' as const, label: 'Mixed', icon: Split },
+                    { id: 'emi' as const, label: 'EMI', icon: CalendarClock }
                   ].map((tab) => {
                     const Icon = tab.icon;
                     const isSelected = paymentMode === tab.id;
@@ -949,6 +983,25 @@ export function BillingPage() {
                       </div>
                     );
                   })()}
+
+                  {paymentMode === 'emi' && (
+                    <EmiPaymentFields
+                      grandTotalPaise={billSummary.grandTotalPaise}
+                      provider={emiProvider}
+                      loanRef={emiLoanRef}
+                      downpaymentText={emiDownpaymentText}
+                      downpaymentMode={emiDownpaymentMode}
+                      tenureText={emiTenureText}
+                      monthlyText={emiMonthlyText}
+                      onProviderChange={setEmiProvider}
+                      onLoanRefChange={setEmiLoanRef}
+                      onDownpaymentTextChange={setEmiDownpaymentText}
+                      onDownpaymentModeChange={setEmiDownpaymentMode}
+                      onTenureTextChange={setEmiTenureText}
+                      onMonthlyTextChange={setEmiMonthlyText}
+                      onReset={resetEmiFields}
+                    />
+                  )}
                 </div>
               </div>
 

@@ -15,7 +15,7 @@ export interface SettingsUpdateInput {
   invoice_prefix: string;
   start_invoice_number?: string | number;
   default_tax_percent: string | number;
-  default_payment_mode: 'cash' | 'upi' | 'card' | 'mixed';
+  default_payment_mode: 'cash' | 'upi' | 'card' | 'mixed' | 'emi';
   low_stock_default: string | number;
   terms_text?: string;
   bill_footer_note?: string;

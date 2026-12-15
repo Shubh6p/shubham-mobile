@@ -52,7 +52,7 @@ const settingsSchema = z.object({
     .min(1, 'Minimum starting bill number is 1')
     .max(999999, 'Max 999,999'),
   default_tax_percent: z.number().refine((v) => TAX_OPTIONS.includes(v), 'Select valid GST %'),
-  default_payment_mode: z.enum(['cash', 'upi', 'card', 'mixed']),
+  default_payment_mode: z.enum(['cash', 'upi', 'card', 'mixed', 'emi']),
   low_stock_default: z.number().int().min(0, 'Must be >= 0').max(999, 'Max 999'),
   terms_text: z.string().trim().max(500, 'Max 500 characters'),
   bill_footer_note: z.string().trim().max(250, 'Max 250 characters')
@@ -123,7 +123,8 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
         const paymentMode =
           all.default_payment_mode === 'upi' ||
           all.default_payment_mode === 'card' ||
-          all.default_payment_mode === 'mixed'
+          all.default_payment_mode === 'mixed' ||
+          all.default_payment_mode === 'emi'
             ? all.default_payment_mode
             : 'cash';
 
@@ -393,6 +394,7 @@ export function SettingsPage({ onShopNameUpdated }: SettingsPageProps) {
                   <option value="upi">UPI</option>
                   <option value="card">Card</option>
                   <option value="mixed">Mixed</option>
+                  <option value="emi">EMI</option>
                 </select>
               </div>
 

@@ -16,7 +16,8 @@ export interface BillLineItem {
   maxStock: number;
 }
 
-export type PaymentMode = 'cash' | 'upi' | 'card' | 'mixed';
+export type PaymentMode = 'cash' | 'upi' | 'card' | 'mixed' | 'emi';
+export type DownpaymentMode = 'cash' | 'upi' | 'card';
 
 interface BillingState {
   customer: CustomerItem | null;
@@ -30,6 +31,12 @@ interface BillingState {
   mixedCardText: string;
   mixedUpiRrn: string;
   mixedCardTxnId: string;
+  emiProvider: string;
+  emiLoanRef: string;
+  emiDownpaymentText: string;
+  emiDownpaymentMode: DownpaymentMode;
+  emiTenureText: string;
+  emiMonthlyText: string;
   notes: string;
   setCustomer: (customer: CustomerItem | null) => void;
   setCustomerPromptDone: (done: boolean) => void;
@@ -47,6 +54,13 @@ interface BillingState {
   setMixedCardText: (text: string) => void;
   setMixedUpiRrn: (rrn: string) => void;
   setMixedCardTxnId: (txn: string) => void;
+  setEmiProvider: (provider: string) => void;
+  setEmiLoanRef: (loanRef: string) => void;
+  setEmiDownpaymentText: (text: string) => void;
+  setEmiDownpaymentMode: (mode: DownpaymentMode) => void;
+  setEmiTenureText: (text: string) => void;
+  setEmiMonthlyText: (text: string) => void;
+  resetEmiFields: () => void;
   setNotes: (notes: string) => void;
   clearBill: () => void;
 }
@@ -70,6 +84,12 @@ export const useBillingStore = create<BillingState>((set) => ({
   mixedCardText: '',
   mixedUpiRrn: '',
   mixedCardTxnId: '',
+  emiProvider: '',
+  emiLoanRef: '',
+  emiDownpaymentText: '',
+  emiDownpaymentMode: 'cash',
+  emiTenureText: '',
+  emiMonthlyText: '',
   notes: '',
 
   setCustomer: (customer) => set({ customer, customerPromptDone: true }),
@@ -164,6 +184,21 @@ export const useBillingStore = create<BillingState>((set) => ({
   setMixedCardText: (mixedCardText) => set({ mixedCardText }),
   setMixedUpiRrn: (mixedUpiRrn) => set({ mixedUpiRrn }),
   setMixedCardTxnId: (mixedCardTxnId) => set({ mixedCardTxnId }),
+  setEmiProvider: (emiProvider) => set({ emiProvider }),
+  setEmiLoanRef: (emiLoanRef) => set({ emiLoanRef }),
+  setEmiDownpaymentText: (emiDownpaymentText) => set({ emiDownpaymentText }),
+  setEmiDownpaymentMode: (emiDownpaymentMode) => set({ emiDownpaymentMode }),
+  setEmiTenureText: (emiTenureText) => set({ emiTenureText }),
+  setEmiMonthlyText: (emiMonthlyText) => set({ emiMonthlyText }),
+  resetEmiFields: () =>
+    set({
+      emiProvider: '',
+      emiLoanRef: '',
+      emiDownpaymentText: '',
+      emiDownpaymentMode: 'cash',
+      emiTenureText: '',
+      emiMonthlyText: ''
+    }),
   setNotes: (notes) => set({ notes }),
 
   clearBill: () =>
@@ -178,6 +213,12 @@ export const useBillingStore = create<BillingState>((set) => ({
       mixedCardText: '',
       mixedUpiRrn: '',
       mixedCardTxnId: '',
+      emiProvider: '',
+      emiLoanRef: '',
+      emiDownpaymentText: '',
+      emiDownpaymentMode: 'cash',
+      emiTenureText: '',
+      emiMonthlyText: '',
       notes: ''
     })
 }));

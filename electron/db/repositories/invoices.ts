@@ -31,7 +31,7 @@ export interface InvoiceRecord {
   discount: number;
   round_off: number;
   grand_total: number;
-  payment_mode: 'cash' | 'upi' | 'card' | 'mixed';
+  payment_mode: 'cash' | 'upi' | 'card' | 'mixed' | 'emi';
   payment_details: string | null;
   notes: string | null;
   status: 'active' | 'cancelled';
@@ -158,7 +158,7 @@ export function getInvoiceById(invoiceId: number): InvoiceDetail | null {
 export interface SalesFilterInput {
   fromDate?: string;
   toDate?: string;
-  paymentMode?: 'all' | 'cash' | 'upi' | 'card' | 'mixed';
+  paymentMode?: 'all' | 'cash' | 'upi' | 'card' | 'mixed' | 'emi';
   status?: 'all' | 'active' | 'cancelled';
   search?: string;
   page?: number;
@@ -178,7 +178,7 @@ export interface SalesRow {
   igst: number;
   round_off: number;
   grand_total: number;
-  payment_mode: 'cash' | 'upi' | 'card' | 'mixed';
+  payment_mode: 'cash' | 'upi' | 'card' | 'mixed' | 'emi';
   status: 'active' | 'cancelled';
   cancelled_reason: string | null;
 }

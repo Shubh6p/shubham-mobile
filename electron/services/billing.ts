@@ -23,7 +23,7 @@ export interface IssueInvoiceInput {
     pincode?: string;
   };
   lines: IssueInvoiceLineInput[];
-  paymentMode: 'cash' | 'upi' | 'card' | 'mixed';
+  paymentMode: 'cash' | 'upi' | 'card' | 'mixed' | 'emi';
   paymentDetails?: string | null;
   notes?: string;
 }
@@ -49,7 +49,7 @@ export interface UpdateInvoiceInput {
     state?: string;
     pincode?: string;
   };
-  paymentMode: 'cash' | 'upi' | 'card' | 'mixed';
+  paymentMode: 'cash' | 'upi' | 'card' | 'mixed' | 'emi';
   paymentDetails?: string | null;
   notes?: string;
   lines?: UpdateInvoiceLineInput[];

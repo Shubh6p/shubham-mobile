@@ -118,7 +118,7 @@ export interface IssueInvoiceInput {
     pincode?: string;
   };
   lines: IssueInvoiceLineInput[];
-  paymentMode: 'cash' | 'upi' | 'card' | 'mixed';
+  paymentMode: 'cash' | 'upi' | 'card' | 'mixed' | 'emi';
   paymentDetails?: string | null;
   notes?: string;
 }
@@ -144,7 +144,7 @@ export interface UpdateInvoiceInput {
     state?: string;
     pincode?: string;
   };
-  paymentMode: 'cash' | 'upi' | 'card' | 'mixed';
+  paymentMode: 'cash' | 'upi' | 'card' | 'mixed' | 'emi';
   paymentDetails?: string | null;
   notes?: string;
   lines?: UpdateInvoiceLineInput[];
@@ -167,7 +167,7 @@ export interface InvoiceRecord {
   discount: number;
   round_off: number;
   grand_total: number;
-  payment_mode: 'cash' | 'upi' | 'card' | 'mixed';
+  payment_mode: 'cash' | 'upi' | 'card' | 'mixed' | 'emi';
   payment_details: string | null;
   notes: string | null;
   status: 'active' | 'cancelled';
@@ -217,7 +217,7 @@ export interface InvoiceDetail {
 export interface SalesFilterInput {
   fromDate?: string;
   toDate?: string;
-  paymentMode?: 'all' | 'cash' | 'upi' | 'card' | 'mixed';
+  paymentMode?: 'all' | 'cash' | 'upi' | 'card' | 'mixed' | 'emi';
   status?: 'all' | 'active' | 'cancelled';
   search?: string;
   page?: number;
@@ -237,7 +237,7 @@ export interface SalesRow {
   igst: number;
   round_off: number;
   grand_total: number;
-  payment_mode: 'cash' | 'upi' | 'card' | 'mixed';
+  payment_mode: 'cash' | 'upi' | 'card' | 'mixed' | 'emi';
   status: 'active' | 'cancelled';
   cancelled_reason: string | null;
 }
@@ -390,7 +390,7 @@ export interface ShopApi {
       gstin: string;
       invoice_prefix: string;
       default_tax_percent: number;
-      default_payment_mode: 'cash' | 'upi' | 'card' | 'mixed';
+      default_payment_mode: 'cash' | 'upi' | 'card' | 'mixed' | 'emi';
       low_stock_default: number;
       terms_text: string;
       bill_footer_note: string;

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Banknote,
+  CalendarClock,
   CreditCard,
   IndianRupee,
   Layers,
@@ -12,12 +13,14 @@ import {
   User,
   X
 } from 'lucide-react';
+import { EmiPaymentFields, validateAndBuildEmiDetails } from '../../components/EmiPaymentFields';
 import { Modal } from '../../components/Modal';
 import { UnitPickerModal } from '../billing/UnitPickerModal';
 import { getErrorMessage } from '../../lib/errors';
 import { calculateBillSummary } from '../../lib/gst';
 import { INDIAN_STATES } from '../../lib/indianStates';
 import { formatInr, paiseToRupees, rupeesToPaise } from '../../lib/money';
+import type { DownpaymentMode } from '../../stores/billingStore';
 import { useToastStore } from '../../stores/toastStore';
 import type {
   InventorySearchItem,
@@ -71,7 +74,7 @@ export function EditInvoiceModal({ open, detail, onClose, onSaved }: EditInvoice
   const searchContainerRef = useRef<HTMLDivElement>(null);
 
   // Payment state
-  const [paymentMode, setPaymentMode] = useState<'cash' | 'upi' | 'card' | 'mixed'>('cash');
+  const [paymentMode, setPaymentMode] = useState<'cash' | 'upi' | 'card' | 'mixed' | 'emi'>('cash');
   const [upiRrn, setUpiRrn] = useState('');
   const [cardTxnId, setCardTxnId] = useState('');
   const [mixedCashText, setMixedCashText] = useState('');
@@ -79,6 +82,12 @@ export function EditInvoiceModal({ open, detail, onClose, onSaved }: EditInvoice
   const [mixedCardText, setMixedCardText] = useState('');
   const [mixedUpiRrn, setMixedUpiRrn] = useState('');
   const [mixedCardTxnId, setMixedCardTxnId] = useState('');
+  const [emiProvider, setEmiProvider] = useState('');
+  const [emiLoanRef, setEmiLoanRef] = useState('');
+  const [emiDownpaymentText, setEmiDownpaymentText] = useState('');
+  const [emiDownpaymentMode, setEmiDownpaymentMode] = useState<DownpaymentMode>('cash');
+  const [emiTenureText, setEmiTenureText] = useState('');
+  const [emiMonthlyText, setEmiMonthlyText] = useState('');
 
   // Notes
   const [notes, setNotes] = useState('');
@@ -152,6 +161,12 @@ export function EditInvoiceModal({ open, detail, onClose, onSaved }: EditInvoice
     setMixedCardText('');
     setMixedUpiRrn('');
     setMixedCardTxnId('');
+    setEmiProvider('');
+    setEmiLoanRef('');
+    setEmiDownpaymentText('');
+    setEmiDownpaymentMode('cash');
+    setEmiTenureText('');
+    setEmiMonthlyText('');
 
     if (detail.invoice.payment_details) {
       try {
@@ -164,6 +179,18 @@ export function EditInvoiceModal({ open, detail, onClose, onSaved }: EditInvoice
           if (typeof pd.cardPaise === 'number') setMixedCardText(String(paiseToRupees(pd.cardPaise)));
           if (pd.upiRrn) setMixedUpiRrn(pd.upiRrn);
           if (pd.cardTxnId) setMixedCardTxnId(pd.cardTxnId);
+        }
+        if (mode === 'emi') {
+          if (pd.provider) setEmiProvider(String(pd.provider));
+          if (pd.loanRef) setEmiLoanRef(String(pd.loanRef));
+          if (typeof pd.downpaymentPaise === 'number') {
+            setEmiDownpaymentText(String(paiseToRupees(pd.downpaymentPaise)));
+          }
+          if (pd.downpaymentMode === 'cash' || pd.downpaymentMode === 'upi' || pd.downpaymentMode === 'card') {
+            setEmiDownpaymentMode(pd.downpaymentMode);
+          }
+          if (typeof pd.tenureMonths === 'number') setEmiTenureText(String(pd.tenureMonths));
+          if (typeof pd.emiAmountPaise === 'number') setEmiMonthlyText(String(paiseToRupees(pd.emiAmountPaise)));
         }
       } catch {
         // Ignored
@@ -448,6 +475,23 @@ export function EditInvoiceModal({ open, detail, onClose, onSaved }: EditInvoice
         upiRrn: mixedUpiRrn.trim() || undefined,
         cardTxnId: mixedCardTxnId.trim() || undefined
       });
+    } else if (paymentMode === 'emi') {
+      const emiCheck = validateAndBuildEmiDetails(
+        {
+          provider: emiProvider,
+          loanRef: emiLoanRef,
+          downpaymentText: emiDownpaymentText,
+          downpaymentMode: emiDownpaymentMode,
+          tenureText: emiTenureText,
+          monthlyText: emiMonthlyText
+        },
+        grandTotalPaise
+      );
+      if (!emiCheck.ok) {
+        setErrorMsg(emiCheck.error);
+        return;
+      }
+      paymentDetailsJson = emiCheck.json;
     }
 
     setSaving(true);
@@ -810,12 +854,13 @@ export function EditInvoiceModal({ open, detail, onClose, onSaved }: EditInvoice
               <span>Payment Method &amp; Reference</span>
             </div>
 
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-5 gap-2">
               {[
                 { id: 'cash' as const, label: 'Cash', icon: Banknote },
                 { id: 'upi' as const, label: 'UPI', icon: QrCode },
                 { id: 'card' as const, label: 'Card', icon: CreditCard },
-                { id: 'mixed' as const, label: 'Mixed', icon: Split }
+                { id: 'mixed' as const, label: 'Mixed', icon: Split },
+                { id: 'emi' as const, label: 'EMI', icon: CalendarClock }
               ].map((m) => {
                 const Icon = m.icon;
                 const isSelected = paymentMode === m.id;
@@ -986,6 +1031,32 @@ export function EditInvoiceModal({ open, detail, onClose, onSaved }: EditInvoice
                     </div>
                   </div>
                 </div>
+              )}
+
+              {paymentMode === 'emi' && (
+                <EmiPaymentFields
+                  grandTotalPaise={grandTotalPaise}
+                  provider={emiProvider}
+                  loanRef={emiLoanRef}
+                  downpaymentText={emiDownpaymentText}
+                  downpaymentMode={emiDownpaymentMode}
+                  tenureText={emiTenureText}
+                  monthlyText={emiMonthlyText}
+                  onProviderChange={setEmiProvider}
+                  onLoanRefChange={setEmiLoanRef}
+                  onDownpaymentTextChange={setEmiDownpaymentText}
+                  onDownpaymentModeChange={setEmiDownpaymentMode}
+                  onTenureTextChange={setEmiTenureText}
+                  onMonthlyTextChange={setEmiMonthlyText}
+                  onReset={() => {
+                    setEmiProvider('');
+                    setEmiLoanRef('');
+                    setEmiDownpaymentText('');
+                    setEmiDownpaymentMode('cash');
+                    setEmiTenureText('');
+                    setEmiMonthlyText('');
+                  }}
+                />
               )}
             </div>
 

@@ -57,7 +57,7 @@ export function SalesPage({ initialInvoiceId = null, onInitialInvoiceHandled }: 
   const [datePreset, setDatePreset] = useState<DatePreset>('this_month');
   const [customFromDate, setCustomFromDate] = useState(() => format(startOfMonth(new Date()), 'yyyy-MM-dd'));
   const [customToDate, setCustomToDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
-  const [paymentMode, setPaymentMode] = useState<'all' | 'cash' | 'upi' | 'card' | 'mixed'>('all');
+  const [paymentMode, setPaymentMode] = useState<'all' | 'cash' | 'upi' | 'card' | 'mixed' | 'emi'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'cancelled'>('all');
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -289,6 +289,7 @@ export function SalesPage({ initialInvoiceId = null, onInitialInvoiceHandled }: 
               <option value="upi">UPI</option>
               <option value="card">Card</option>
               <option value="mixed">Mixed</option>
+              <option value="emi">EMI</option>
             </select>
           </div>
 
