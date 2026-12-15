@@ -766,7 +766,7 @@ describe('Phase 5 Invoice Issuing, Numbering, Rollback & Print Template', () => 
     expect(html).toContain('EMI (Bajaj Finserv)');
     expect(html).toContain('Downpayment: &#8377; 3,000 (CASH)');
     expect(html).toContain('12 mo &times; &#8377; 1,000/mo');
-    expect(html).toContain('Total Payable: &#8377; 15,000');
+    expect(html).not.toContain('Total Payable:');
     expect(html).toContain('Ref: BAJ-10099');
   });
 });

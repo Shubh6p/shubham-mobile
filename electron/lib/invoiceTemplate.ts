@@ -112,10 +112,6 @@ function formatPaymentModeHtml(paymentMode: string, paymentDetailsJson: string |
       if (typeof details.tenureMonths === 'number' && typeof details.emiAmountPaise === 'number') {
         line2Parts.push(`${details.tenureMonths} mo &times; &#8377; ${formatGrandTotal(details.emiAmountPaise)}/mo`);
       }
-      if (typeof details.downpaymentPaise === 'number' && typeof details.tenureMonths === 'number' && typeof details.emiAmountPaise === 'number') {
-        const totalPayablePaise = Math.round((details.downpaymentPaise + details.tenureMonths * details.emiAmountPaise) / 100) * 100;
-        line2Parts.push(`Total Payable: &#8377; ${formatGrandTotal(totalPayablePaise)}`);
-      }
       if (details.loanRef) {
         line2Parts.push(`Ref: ${escapeHtml(String(details.loanRef))}`);
       }

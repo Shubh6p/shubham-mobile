@@ -1,34 +1,38 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Award, Edit2, MapPin, Phone, Search, Trash2, Users, X } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Award, ChevronLeft, ChevronRight, Edit2, MapPin, Phone, Search, Trash2, Users, X } from 'lucide-react';
 import { CustomerModal } from '../billing/CustomerModal';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { getErrorMessage } from '../../lib/errors';
 import { formatInr } from '../../lib/money';
 import { useToastStore } from '../../stores/toastStore';
-import type { CustomerItem, CustomerWithStats } from '../../types/api';
+import type { CustomerItem, CustomerWithStats, CustomersQueryResult } from '../../types/api';
+
+const PAGE_SIZE = 50;
 
 export function CustomersPage() {
   const showToast = useToastStore((s) => s.showToast);
 
-  const [allCustomers, setAllCustomers] = useState<CustomerWithStats[]>([]);
-  const [filteredCustomers, setFilteredCustomers] = useState<CustomerWithStats[]>([]);
+  const [result, setResult] = useState<CustomersQueryResult | null>(null);
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [defaultState, setDefaultState] = useState('Bihar');
   const [editingCustomer, setEditingCustomer] = useState<CustomerWithStats | null>(null);
   const [confirmDeleteCustomer, setConfirmDeleteCustomer] = useState<CustomerWithStats | null>(null);
   const [deletingCustomer, setDeletingCustomer] = useState(false);
 
-  const loadCustomers = useCallback(async (queryText: string) => {
+  const loadCustomers = useCallback(async (queryText: string, pageNum: number) => {
     try {
       setLoading(true);
-      const [allRows, filteredRows, settings] = await Promise.all([
-        window.api.customers.listWithStats(),
-        queryText.trim() ? window.api.customers.listWithStats(queryText) : Promise.resolve(null),
+      const [pageData, settings] = await Promise.all([
+        window.api.customers.listPaginated({
+          query: queryText.trim() || undefined,
+          page: pageNum,
+          pageSize: PAGE_SIZE
+        }),
         window.api.settings.getAll()
       ]);
-      setAllCustomers(allRows);
-      setFilteredCustomers(filteredRows ?? allRows);
+      setResult(pageData);
       if (settings.shop_state) {
         setDefaultState(settings.shop_state);
       }
@@ -41,23 +45,25 @@ export function CustomersPage() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      void loadCustomers(search);
+      void loadCustomers(search, page);
     }, 150);
     return () => clearTimeout(timer);
-  }, [search, loadCustomers]);
+  }, [search, page, loadCustomers]);
 
-  const topCustomers = useMemo(() => {
-    return allCustomers.filter((c) => c.invoice_count > 0).slice(0, 5);
-  }, [allCustomers]);
-
-  const repeatBuyerCount = useMemo(() => {
-    return allCustomers.filter((c) => c.invoice_count > 1).length;
-  }, [allCustomers]);
+  const filteredCustomers = result?.rows ?? [];
+  const topCustomers = result?.topCustomers ?? [];
+  const totalCustomersAll = result?.totalCustomersAll ?? 0;
+  const repeatBuyerCount = result?.repeatBuyerCount ?? 0;
+  const totalCount = result?.totalCount ?? 0;
+  const totalPages = result?.totalPages ?? 1;
+  const currentPage = result?.page ?? 1;
+  const startIndex = totalCount === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+  const endIndex = Math.min(currentPage * PAGE_SIZE, totalCount);
 
   const handleCustomerSaved = async (saved: CustomerItem) => {
     const prev = editingCustomer;
     setEditingCustomer(null);
-    await loadCustomers(search);
+    await loadCustomers(search, page);
     if (prev) {
       showToast(`Updated customer "${saved.name}"`, 'success', {
         durationMs: 5000,
@@ -71,7 +77,7 @@ export function CustomersPage() {
             state: prev.state ?? undefined,
             pincode: prev.pincode ?? undefined
           });
-          await loadCustomers(search);
+          await loadCustomers(search, page);
           showToast(`Reverted changes for "${prev.name}"`, 'info');
         }
       });
@@ -91,7 +97,7 @@ export function CustomersPage() {
         <div className="flex items-center gap-3 text-sm">
           <div className="rounded-xl border border-slate-200 bg-white px-4 py-2 shadow-xs">
             <span className="text-slate-500">Total: </span>
-            <span className="font-semibold text-slate-900">{allCustomers.length}</span>
+            <span className="font-semibold text-slate-900">{totalCustomersAll}</span>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white px-4 py-2 shadow-xs">
             <span className="text-slate-500">Repeat Buyers: </span>
@@ -155,14 +161,20 @@ export function CustomersPage() {
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             placeholder="Search by customer name, phone number, address/village, city/district, state, or PIN..."
             className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-10 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:outline-none"
           />
           {search && (
             <button
               type="button"
-              onClick={() => setSearch('')}
+              onClick={() => {
+                setSearch('');
+                setPage(1);
+              }}
               className="absolute top-1/2 right-3 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700"
               aria-label="Clear customer search"
             >
@@ -245,6 +257,37 @@ export function CustomersPage() {
             </table>
           </div>
         )}
+
+        {totalCount > PAGE_SIZE && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-xs text-slate-600">
+            <span>
+              Showing {startIndex}–{endIndex} of {totalCount} customers
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={currentPage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                <span>Prev</span>
+              </button>
+              <span className="font-medium text-slate-800">
+                Page {currentPage} of {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={currentPage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <span>Next</span>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       <CustomerModal
@@ -281,7 +324,7 @@ export function CustomersPage() {
             setDeletingCustomer(true);
             await window.api.customers.delete(customerToDelete.id);
             setConfirmDeleteCustomer(null);
-            await loadCustomers(search);
+            await loadCustomers(search, page);
             showToast(`Deleted customer "${customerToDelete.name}"`, 'success', {
               durationMs: 5000,
               actionLabel: 'Undo',
@@ -294,7 +337,7 @@ export function CustomersPage() {
                   state: customerToDelete.state ?? undefined,
                   pincode: customerToDelete.pincode ?? undefined
                 });
-                await loadCustomers(search);
+                await loadCustomers(search, page);
                 showToast(`Restored customer "${customerToDelete.name}"`, 'info');
               }
             });

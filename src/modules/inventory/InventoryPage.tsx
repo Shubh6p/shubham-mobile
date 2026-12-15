@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Boxes,
+  ChevronLeft,
+  ChevronRight,
   FolderPlus,
   Plus,
   Search,
@@ -49,6 +51,9 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
   );
   const [defaultTaxPercent, setDefaultTaxPercent] = useState<number>(18);
   const [loading, setLoading] = useState(true);
+  const [hideOutOfStock, setHideOutOfStock] = useState(false);
+  const [productPage, setProductPage] = useState(1);
+  const INVENTORY_PAGE_SIZE = 50;
 
   // Global Search
   const [searchQuery, setSearchQuery] = useState('');
@@ -227,13 +232,14 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
     selectedCategory !== null && (selectedCategory.has_brands === 0 || selectedBrand !== null);
 
   const displayedProducts = useMemo(() => {
+    const baseList = hideOutOfStock ? products.filter((p) => p.stock_count > 0) : products;
     const q = searchQuery.trim().toLowerCase();
-    if (!isProductListView || !q) return products;
+    if (!isProductListView || !q) return baseList;
 
     const matchedIdsFromSearch = new Set(searchResults.map((item) => item.id));
     const brandName = selectedBrand?.name?.trim().toLowerCase() ?? '';
 
-    return products.filter((p) => {
+    return baseList.filter((p) => {
       if (p.stock_count <= 0) return false;
       const nameLower = p.name.trim().toLowerCase();
       const fullName = brandName ? `${brandName} ${nameLower}` : nameLower;
@@ -249,7 +255,18 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
       }
       return false;
     });
-  }, [isProductListView, products, searchQuery, searchResults, selectedBrand]);
+  }, [hideOutOfStock, isProductListView, products, searchQuery, searchResults, selectedBrand]);
+
+  useEffect(() => {
+    setProductPage(1);
+  }, [selectedCategoryId, selectedBrandId, searchQuery, hideOutOfStock]);
+
+  const totalProductPages = Math.max(1, Math.ceil(displayedProducts.length / INVENTORY_PAGE_SIZE));
+  const safeProductPage = Math.min(productPage, totalProductPages);
+  const paginatedProducts = useMemo(() => {
+    const start = (safeProductPage - 1) * INVENTORY_PAGE_SIZE;
+    return displayedProducts.slice(start, start + INVENTORY_PAGE_SIZE);
+  }, [displayedProducts, safeProductPage]);
 
   return (
     <div className="space-y-6">
@@ -523,14 +540,26 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
               <span>{selectedBrand ? `All ${selectedCategory.name} Brands` : 'All Categories'}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => openAddProductModal(null)}
-              className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white shadow-xs hover:bg-teal-700"
-            >
-              <Plus className="h-4 w-4" />
-              <span>{selectedCategory.type === 'phone' ? '+ Add Phone' : '+ Add New'}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                <input
+                  type="checkbox"
+                  checked={hideOutOfStock}
+                  onChange={(e) => setHideOutOfStock(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                />
+                <span>Hide Out of Stock</span>
+              </label>
+
+              <button
+                type="button"
+                onClick={() => openAddProductModal(null)}
+                className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white shadow-xs hover:bg-teal-700"
+              >
+                <Plus className="h-4 w-4" />
+                <span>{selectedCategory.type === 'phone' ? '+ Add Phone' : '+ Add New'}</span>
+              </button>
+            </div>
           </div>
 
           {loading ? (
@@ -579,16 +608,51 @@ export function InventoryPage({ onOpenInvoice }: { onOpenInvoice?: (invoiceId: n
               </button>
             </div>
           ) : (
-            <ProductTable
-              products={displayedProducts}
-              isPhoneView={selectedCategory.type === 'phone' || selectedCategory.has_brands === 1}
-              onAddStockToProduct={(p) => openAddProductModal(p)}
-              onEditProduct={(p) => setEditingProduct(p)}
-              onEditStockItem={(item, isPhone) => setEditingStock({ item, isPhone })}
-              onRefresh={() => void loadCurrentView()}
-              onOpenInvoice={onOpenInvoice}
-              highlightProductId={highlightProductId}
-            />
+            <div className="space-y-3">
+              <ProductTable
+                products={paginatedProducts}
+                isPhoneView={selectedCategory.type === 'phone'}
+                onAddStockToProduct={(p) => openAddProductModal(p)}
+                onEditProduct={(p) => setEditingProduct(p)}
+                onEditStockItem={(item, isPhone) => setEditingStock({ item, isPhone })}
+                onRefresh={() => void loadCurrentView()}
+                onOpenInvoice={onOpenInvoice}
+                highlightProductId={highlightProductId}
+              />
+
+              {displayedProducts.length > INVENTORY_PAGE_SIZE && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600 shadow-xs">
+                  <span>
+                    Showing {(safeProductPage - 1) * INVENTORY_PAGE_SIZE + 1}–
+                    {Math.min(safeProductPage * INVENTORY_PAGE_SIZE, displayedProducts.length)} of{' '}
+                    {displayedProducts.length} products
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={safeProductPage <= 1}
+                      onClick={() => setProductPage((p) => Math.max(1, p - 1))}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      <span>Prev</span>
+                    </button>
+                    <span className="font-medium text-slate-800">
+                      Page {safeProductPage} of {totalProductPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeProductPage >= totalProductPages}
+                      onClick={() => setProductPage((p) => Math.min(totalProductPages, p + 1))}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <span>Next</span>
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
         </div>
       )}

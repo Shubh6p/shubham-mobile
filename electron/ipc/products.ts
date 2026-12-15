@@ -41,6 +41,8 @@ export function registerProductIpc(): void {
         pricePaise: number;
         taxPercent: number;
         lowStockLimit: number;
+        quantity?: number;
+        trackMode?: 'unit' | 'quantity';
       }
     ) => {
       const res = updateProduct(input);
@@ -49,8 +51,8 @@ export function registerProductIpc(): void {
     }
   );
 
-  ipcMain.handle('products:archive', (_event, productId: number) => {
-    archiveProduct(productId);
+  ipcMain.handle('products:archive', (_event, productId: number, force = false) => {
+    archiveProduct(productId, Boolean(force));
     triggerAutoBackup();
   });
 

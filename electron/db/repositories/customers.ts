@@ -28,19 +28,33 @@ export interface CustomerWithStats extends CustomerRecord {
   last_purchase_date: string | null;
 }
 
+export interface CustomersQueryResult {
+  rows: CustomerWithStats[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  totalCustomersAll: number;
+  repeatBuyerCount: number;
+  topCustomers: CustomerWithStats[];
+}
+
+function buildCustomerSearchWhere(trimmed: string): string {
+  if (!trimmed) return '';
+  return `WHERE (
+    LOWER(c.name) LIKE LOWER(@q)
+    OR LOWER(c.phone) LIKE LOWER(@q)
+    OR LOWER(COALESCE(c.village, '')) LIKE LOWER(@q)
+    OR LOWER(COALESCE(c.district, '')) LIKE LOWER(@q)
+    OR LOWER(COALESCE(c.state, '')) LIKE LOWER(@q)
+    OR LOWER(COALESCE(c.pincode, '')) LIKE LOWER(@q)
+  )`;
+}
+
 export function listCustomersWithStats(query?: string): CustomerWithStats[] {
   const db = getDb();
   const trimmed = (query ?? '').trim();
-  const whereClause = trimmed
-    ? `WHERE (
-        LOWER(c.name) LIKE LOWER(@q)
-        OR LOWER(c.phone) LIKE LOWER(@q)
-        OR LOWER(COALESCE(c.village, '')) LIKE LOWER(@q)
-        OR LOWER(COALESCE(c.district, '')) LIKE LOWER(@q)
-        OR LOWER(COALESCE(c.state, '')) LIKE LOWER(@q)
-        OR LOWER(COALESCE(c.pincode, '')) LIKE LOWER(@q)
-      )`
-    : '';
+  const whereClause = buildCustomerSearchWhere(trimmed);
 
   return db
     .prepare(
@@ -58,6 +72,93 @@ export function listCustomersWithStats(query?: string): CustomerWithStats[] {
       `
     )
     .all(trimmed ? { q: `%${trimmed}%` } : {}) as CustomerWithStats[];
+}
+
+export function queryCustomersPaginated(params?: {
+  query?: string;
+  page?: number;
+  pageSize?: number;
+}): CustomersQueryResult {
+  const db = getDb();
+  const trimmed = (params?.query ?? '').trim();
+  const pageSize = Math.max(1, Math.min(200, Math.floor(params?.pageSize ?? 50)));
+  const requestedPage = Math.max(1, Math.floor(params?.page ?? 1));
+  const whereClause = buildCustomerSearchWhere(trimmed);
+  const queryParams = trimmed ? { q: `%${trimmed}%` } : {};
+
+  const totalCustomersAllRow = db
+    .prepare('SELECT COUNT(*) AS cnt FROM customers')
+    .get() as { cnt: number };
+
+  const repeatRow = db
+    .prepare(
+      `
+      SELECT COUNT(*) AS cnt FROM (
+        SELECT customer_id
+        FROM invoices
+        WHERE status = 'active'
+        GROUP BY customer_id
+        HAVING COUNT(*) > 1
+      )
+      `
+    )
+    .get() as { cnt: number };
+
+  const countRow = db
+    .prepare(`SELECT COUNT(*) AS cnt FROM customers c ${whereClause}`)
+    .get(queryParams) as { cnt: number };
+
+  const totalCount = countRow.cnt;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const safePage = Math.min(requestedPage, totalPages);
+  const offset = (safePage - 1) * pageSize;
+
+  const rows = db
+    .prepare(
+      `
+      SELECT
+        c.*,
+        COUNT(i.id) AS invoice_count,
+        COALESCE(SUM(i.grand_total), 0) AS total_spent,
+        MAX(i.invoice_date) AS last_purchase_date
+      FROM customers c
+      LEFT JOIN invoices i ON i.customer_id = c.id AND i.status = 'active'
+      ${whereClause}
+      GROUP BY c.id
+      ORDER BY total_spent DESC, invoice_count DESC, c.id DESC
+      LIMIT @limit OFFSET @offset
+      `
+    )
+    .all({ ...queryParams, limit: pageSize, offset }) as CustomerWithStats[];
+
+  const topCustomers = db
+    .prepare(
+      `
+      SELECT
+        c.*,
+        COUNT(i.id) AS invoice_count,
+        COALESCE(SUM(i.grand_total), 0) AS total_spent,
+        MAX(i.invoice_date) AS last_purchase_date
+      FROM customers c
+      JOIN invoices i ON i.customer_id = c.id AND i.status = 'active'
+      GROUP BY c.id
+      HAVING invoice_count > 0
+      ORDER BY total_spent DESC, invoice_count DESC, c.id DESC
+      LIMIT 5
+      `
+    )
+    .all() as CustomerWithStats[];
+
+  return {
+    rows,
+    totalCount,
+    page: safePage,
+    pageSize,
+    totalPages,
+    totalCustomersAll: totalCustomersAllRow.cnt,
+    repeatBuyerCount: repeatRow.cnt,
+    topCustomers
+  };
 }
 
 export function findCustomerByPhone(phone: string): CustomerRecord | undefined {

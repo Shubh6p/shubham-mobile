@@ -263,20 +263,6 @@ function buildWhereClause(
   };
 }
 
-function toLocalDateKey(iso: string): { key: string; label: string } {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) {
-    return { key: iso.slice(0, 10), label: iso.slice(5, 10) };
-  }
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return {
-    key: `${yyyy}-${mm}-${dd}`,
-    label: `${dd}/${mm}`
-  };
-}
-
 export function querySales(rawFilter: SalesFilterInput = {}): SalesQueryResult {
   const parsed = salesFilterSchema.parse(rawFilter);
   const db = getDb();
@@ -374,32 +360,34 @@ export function querySales(rawFilter: SalesFilterInput = {}): SalesQueryResult {
     )
     .get(activeParams) as { name: string; unitsSold: number; revenuePaise: number } | undefined;
 
-  const activeDates = db
+  const dailyRows = db
     .prepare(
       `
-      SELECT i.invoice_date, i.grand_total
+      SELECT
+        date(i.invoice_date, 'localtime') AS dateKey,
+        COALESCE(SUM(i.grand_total), 0) AS totalSalesPaise,
+        COUNT(*) AS billCount
       FROM invoices i
       WHERE ${activeWhereSql}
-      ORDER BY i.invoice_date ASC
+      GROUP BY date(i.invoice_date, 'localtime')
+      ORDER BY dateKey ASC
       `
     )
-    .all(activeParams) as Array<{ invoice_date: string; grand_total: number }>;
+    .all(activeParams) as Array<{ dateKey: string | null; totalSalesPaise: number; billCount: number }>;
 
-  const dailyMap = new Map<string, SalesDailyPoint>();
-  for (const row of activeDates) {
-    const { key, label } = toLocalDateKey(row.invoice_date);
-    const existing = dailyMap.get(key) ?? {
-      date: key,
-      label,
-      totalSalesPaise: 0,
-      billCount: 0
-    };
-    existing.totalSalesPaise += row.grand_total;
-    existing.billCount += 1;
-    dailyMap.set(key, existing);
-  }
-
-  const dailySeries = Array.from(dailyMap.values()).sort((a, b) => a.date.localeCompare(b.date));
+  const dailySeries: SalesDailyPoint[] = dailyRows
+    .filter((r) => Boolean(r.dateKey))
+    .map((r) => {
+      const key = r.dateKey as string;
+      const parts = key.split('-');
+      const label = parts.length === 3 ? `${parts[2]}/${parts[1]}` : key;
+      return {
+        date: key,
+        label,
+        totalSalesPaise: r.totalSalesPaise,
+        billCount: r.billCount
+      };
+    });
 
   return {
     rows,

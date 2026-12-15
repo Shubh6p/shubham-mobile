@@ -109,7 +109,7 @@ export function ProductForm({
   const selectedBrandIdValue = watch('brandId');
   const trackBySerial = watch('trackBySerial');
   const selectedCategory = internalCategories.find((c) => c.id === selectedCategoryId);
-  const isPhoneStyle = selectedCategory?.type === 'phone' || selectedCategory?.has_brands === 1;
+  const isPhoneStyle = selectedCategory?.type === 'phone';
   const isPhoneType = selectedCategory?.type === 'phone';
 
   useEffect(() => {
@@ -211,6 +211,18 @@ export function ProductForm({
 
     try {
       setSubmitting(true);
+      if (initialProduct && initialProduct.track_mode === 'quantity' && values.trackBySerial) {
+        await window.api.products.update({
+          id: initialProduct.id,
+          name: values.name.trim().toUpperCase(),
+          colour: values.colour?.trim() || undefined,
+          pricePaise: rupeesToPaise(Number.parseFloat(values.priceRupees)),
+          taxPercent: values.taxPercent,
+          lowStockLimit: initialProduct.low_stock_limit,
+          trackMode: 'unit'
+        });
+      }
+
       const result = await window.api.products.save({
         categoryId: values.categoryId,
         brandId: selectedCategory?.has_brands === 1 ? (values.brandId ?? null) : null,
@@ -512,12 +524,20 @@ export function ProductForm({
             <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-slate-800">
               <input
                 type="checkbox"
-                disabled={Boolean(initialProduct)}
+                disabled={Boolean(initialProduct && initialProduct.track_mode === 'unit')}
                 {...register('trackBySerial')}
                 className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
               />
               <span>Track each item by serial number</span>
             </label>
+
+            {initialProduct && initialProduct.track_mode === 'quantity' && trackBySerial && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                <strong>Warning:</strong> If you track this by serial number now, your existing stock quantity (
+                <strong>{initialProduct.stock_count}</strong>) for this product will be set to{' '}
+                <strong>0</strong>, and you will have to add a serial number for each stock unit.
+              </div>
+            )}
 
             {trackBySerial ? (
               <div>

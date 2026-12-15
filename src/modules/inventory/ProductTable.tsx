@@ -59,20 +59,25 @@ export function ProductTable({
   const handleConfirmDeleteProduct = async () => {
     if (!confirmDeleteProduct) return;
     const deletedProduct = confirmDeleteProduct;
+    const hadStock = deletedProduct.stock_count > 0;
     try {
       setBusy(true);
-      await window.api.products.archive(deletedProduct.id);
+      await window.api.products.archive(deletedProduct.id, hadStock);
       setConfirmDeleteProduct(null);
       onRefresh();
-      showToast(`Removed "${deletedProduct.name}" from active inventory`, 'success', {
-        durationMs: 5000,
-        actionLabel: 'Undo',
-        onAction: async () => {
-          await window.api.products.restore(deletedProduct.id);
-          onRefresh();
-          showToast(`Restored "${deletedProduct.name}"`, 'info');
-        }
-      });
+      if (hadStock) {
+        showToast(`Cleared in-stock units and removed "${deletedProduct.name}"`, 'success');
+      } else {
+        showToast(`Removed "${deletedProduct.name}" from active inventory`, 'success', {
+          durationMs: 5000,
+          actionLabel: 'Undo',
+          onAction: async () => {
+            await window.api.products.restore(deletedProduct.id);
+            onRefresh();
+            showToast(`Restored "${deletedProduct.name}"`, 'info');
+          }
+        });
+      }
     } catch (err) {
       showToast(getErrorMessage(err), 'error');
       setConfirmDeleteProduct(null);
@@ -199,13 +204,12 @@ export function ProductTable({
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteProduct(product)}
-                          disabled={product.stock_count > 0}
                           title={
                             product.stock_count > 0
-                              ? 'Cannot remove product while units are in stock'
+                              ? 'Remove product and clear remaining in-stock units'
                               : 'Remove product'
                           }
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -226,7 +230,7 @@ export function ProductTable({
                               <thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-500">
                                 <tr>
                                   <th className="px-4 py-2.5">
-                                    {product.category_type === 'phone' || product.has_brands === 1
+                                    {product.category_type === 'phone'
                                       ? 'IMEI 1 / IMEI 2'
                                       : 'Serial Number (S/N)'}
                                   </th>
@@ -237,7 +241,7 @@ export function ProductTable({
                               </thead>
                               <tbody className="divide-y divide-slate-100">
                                 {units.map((unit) => {
-                                  const isPhoneUnit = product.category_type === 'phone' || product.has_brands === 1;
+                                  const isPhoneUnit = product.category_type === 'phone';
                                   return (
                                     <tr key={unit.id}>
                                       <td className="px-4 py-2.5 font-mono text-slate-800">
@@ -324,8 +328,16 @@ export function ProductTable({
       <ConfirmDialog
         open={Boolean(confirmDeleteProduct)}
         title="Remove Product"
-        message={`Hide "${confirmDeleteProduct?.name ?? ''}" from active inventory? Historical bills referencing it remain intact.`}
-        confirmLabel="Remove"
+        message={
+          confirmDeleteProduct && confirmDeleteProduct.stock_count > 0
+            ? `"${confirmDeleteProduct.name}" still has ${confirmDeleteProduct.stock_count} unit(s) in stock. Removing it will clear those remaining in-stock units and hide the product from Inventory. Existing sold bills remain intact.`
+            : `Hide "${confirmDeleteProduct?.name ?? ''}" from active inventory? Historical bills referencing it remain intact.`
+        }
+        confirmLabel={
+          confirmDeleteProduct && confirmDeleteProduct.stock_count > 0
+            ? 'Clear Stock & Remove'
+            : 'Remove'
+        }
         busy={busy}
         onConfirm={() => void handleConfirmDeleteProduct()}
         onCancel={() => setConfirmDeleteProduct(null)}

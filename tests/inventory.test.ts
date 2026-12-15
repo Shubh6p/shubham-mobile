@@ -21,7 +21,7 @@ import {
   restoreStockItem,
   updateStockItem
 } from '../electron/db/repositories/stock';
-import { listCustomersWithStats } from '../electron/db/repositories/customers';
+import { listCustomersWithStats, queryCustomersPaginated } from '../electron/db/repositories/customers';
 import { cancelInvoice, issueInvoice } from '../electron/services/billing';
 
 // Valid 15-digit Luhn IMEIs for tests
@@ -364,6 +364,110 @@ describe('Phase 2: Inventory Repositories & Stock Rules', () => {
     expect(listCustomersWithStats('Basopatti')[0].name).toBe('Amit Sharma');
     expect(listCustomersWithStats('Patna')[0].name).toBe('Priya Verma');
     expect(listCustomersWithStats('Bihar')).toHaveLength(2);
+
+    const page1 = queryCustomersPaginated({ page: 1, pageSize: 1 });
+    expect(page1.totalCount).toBe(2);
+    expect(page1.totalPages).toBe(2);
+    expect(page1.rows).toHaveLength(1);
+    expect(page1.rows[0].name).toBe('Amit Sharma');
+    expect(page1.totalCustomersAll).toBe(2);
+    expect(page1.topCustomers).toHaveLength(2);
+
+    const page2 = queryCustomersPaginated({ page: 2, pageSize: 1 });
+    expect(page2.rows).toHaveLength(1);
+    expect(page2.rows[0].name).toBe('Priya Verma');
+
+    const filtered = queryCustomersPaginated({ query: 'Patna', page: 1, pageSize: 50 });
+    expect(filtered.totalCount).toBe(1);
+    expect(filtered.rows[0].name).toBe('Priya Verma');
+  });
+
+  it('allows updating quantity on qty-tracked products and force-archiving products with in-stock units', () => {
+    const otherCat = listActiveCategories().find((c) => c.name === 'Other Products')!;
+    const nb = saveProductWithStock({
+      categoryId: otherCat.id,
+      name: 'Neckband Duplicate',
+      colour: 'Black',
+      pricePaise: 34500,
+      taxPercent: 18,
+      trackMode: 'quantity',
+      quantity: 3
+    });
+    expect(nb.product.stock_count).toBe(3);
+
+    const updated = updateProduct({
+      id: nb.product.id,
+      name: 'Neckband Duplicate',
+      colour: 'Black',
+      pricePaise: 34500,
+      taxPercent: 18,
+      lowStockLimit: 2,
+      quantity: 1
+    });
+    expect(updated.stock_count).toBe(1);
+
+    // Force-archive clears remaining stock and hides product
+    archiveProduct(nb.product.id, true);
+    expect(getProductById(nb.product.id)).toBeUndefined();
+  });
+
+  it('allows branded accessory categories (e.g. Earbuds/Neckbands) to use Serial Number or Quantity without IMEI', () => {
+    const earbudsCat = createCategory({ name: 'Earbuds', type: 'accessory', hasBrands: true });
+    const boat = createBrand({ categoryId: earbudsCat.id, name: 'boAt' });
+
+    const serialTracked = saveProductWithStock({
+      categoryId: earbudsCat.id,
+      brandId: boat.id,
+      name: 'Airdopes 141',
+      colour: 'Black',
+      pricePaise: 129900,
+      taxPercent: 18,
+      trackMode: 'unit',
+      serialNo: 'BOAT-SN-001'
+    });
+    expect(serialTracked.product.brand_name).toBe('boAt');
+    expect(serialTracked.stockItem?.serial_no).toBe('BOAT-SN-001');
+    expect(serialTracked.stockItem?.imei1).toBeNull();
+
+    const qtyTracked = saveProductWithStock({
+      categoryId: earbudsCat.id,
+      brandId: boat.id,
+      name: 'Rockerz 255',
+      colour: 'Blue',
+      pricePaise: 99900,
+      taxPercent: 18,
+      trackMode: 'quantity',
+      quantity: 5
+    });
+    expect(qtyTracked.product.stock_count).toBe(5);
+
+    // Switch qty-tracked product to serial-number (unit) tracking -> quantity resets to 0
+    const converted = updateProduct({
+      id: qtyTracked.product.id,
+      name: 'Rockerz 255',
+      colour: 'Blue',
+      pricePaise: 99900,
+      taxPercent: 18,
+      lowStockLimit: 2,
+      trackMode: 'unit'
+    });
+    expect(converted.track_mode).toBe('unit');
+    expect(converted.stock_count).toBe(0);
+
+    // Can now add serial-numbered unit to it
+    const withSn = saveProductWithStock({
+      categoryId: earbudsCat.id,
+      brandId: boat.id,
+      name: 'Rockerz 255',
+      colour: 'Blue',
+      pricePaise: 99900,
+      taxPercent: 18,
+      trackMode: 'unit',
+      serialNo: 'ROCK-SN-001'
+    });
+    expect(withSn.product.id).toBe(qtyTracked.product.id);
+    expect(withSn.product.stock_count).toBe(1);
+    expect(withSn.stockItem?.serial_no).toBe('ROCK-SN-001');
   });
 });
 

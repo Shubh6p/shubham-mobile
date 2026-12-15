@@ -96,7 +96,9 @@ export const updateProductInputSchema = z.object({
   taxPercent: z
     .number()
     .refine((val) => (ALLOWED_TAX_RATES as readonly number[]).includes(val), 'Tax % must be 0, 5, 12, 18, or 28'),
-  lowStockLimit: z.number().int().min(0).max(9999)
+  lowStockLimit: z.number().int().min(0).max(9999),
+  quantity: z.number().int().min(0).max(100000).optional(),
+  trackMode: z.enum(['unit', 'quantity']).optional()
 });
 
 export const updateStockItemInputSchema = z

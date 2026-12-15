@@ -20,7 +20,9 @@ const schema = z.object({
     .trim()
     .refine((v) => /^\d+(\.\d{1,2})?$/.test(v) && Number.parseFloat(v) > 0, 'Enter a valid price (> 0)'),
   taxPercent: z.number().refine((v) => TAX_OPTIONS.includes(v), 'Select valid GST %'),
-  lowStockLimit: z.number().int().min(0, 'Must be >= 0').max(9999)
+  lowStockLimit: z.number().int().min(0, 'Must be >= 0').max(9999),
+  quantity: z.number().int().min(0, 'Must be >= 0').max(100000).optional(),
+  trackBySerial: z.boolean().optional()
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -40,10 +42,13 @@ export function EditProductModal({ open, product, onClose, onUpdated }: EditProd
     register,
     handleSubmit,
     reset,
+    watch,
     formState: { errors, isSubmitting }
   } = useForm<FormValues>({
     resolver: zodResolver(schema)
   });
+
+  const trackBySerial = watch('trackBySerial');
 
   useEffect(() => {
     if (open && product) {
@@ -55,14 +60,16 @@ export function EditProductModal({ open, product, onClose, onUpdated }: EditProd
         storage: product.storage ?? '',
         priceRupees: String(paiseToRupees(product.price)),
         taxPercent: product.tax_percent,
-        lowStockLimit: product.low_stock_limit
+        lowStockLimit: product.low_stock_limit,
+        quantity: product.track_mode === 'quantity' ? product.quantity : undefined,
+        trackBySerial: product.track_mode === 'unit'
       });
     }
   }, [open, product, reset]);
 
   if (!product) return null;
 
-  const isPhoneStyle = product.category_type === 'phone' || product.has_brands === 1;
+  const isPhoneStyle = product.category_type === 'phone';
 
   const onSubmit = async (values: FormValues) => {
     setServerError(null);
@@ -74,7 +81,8 @@ export function EditProductModal({ open, product, onClose, onUpdated }: EditProd
       storage: isPhoneStyle ? product.storage ?? undefined : undefined,
       pricePaise: product.price,
       taxPercent: product.tax_percent,
-      lowStockLimit: product.low_stock_limit
+      lowStockLimit: product.low_stock_limit,
+      quantity: product.track_mode === 'quantity' ? product.quantity : undefined
     };
     try {
       await window.api.products.update({
@@ -85,7 +93,9 @@ export function EditProductModal({ open, product, onClose, onUpdated }: EditProd
         storage: isPhoneStyle ? values.storage?.trim() || undefined : undefined,
         pricePaise: rupeesToPaise(Number.parseFloat(values.priceRupees)),
         taxPercent: values.taxPercent,
-        lowStockLimit: values.lowStockLimit
+        lowStockLimit: values.lowStockLimit,
+        quantity: product.track_mode === 'quantity' && !values.trackBySerial ? values.quantity : undefined,
+        trackMode: product.track_mode === 'quantity' && values.trackBySerial ? 'unit' : undefined
       });
       onUpdated();
       onClose();
@@ -198,6 +208,40 @@ export function EditProductModal({ open, product, onClose, onUpdated }: EditProd
             />
           </div>
         </div>
+
+        {product.track_mode === 'quantity' && (
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+            {!isPhoneStyle && (
+              <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-slate-800">
+                <input
+                  type="checkbox"
+                  {...register('trackBySerial')}
+                  className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                />
+                <span>Track each item by serial number</span>
+              </label>
+            )}
+
+            {trackBySerial ? (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                <strong>Warning:</strong> If you track this by serial number now, your stock quantity (
+                <strong>{product.quantity}</strong>) for this product will be set to <strong>0</strong>, and
+                you will have to add a serial number for each stock unit using <strong>+ Unit</strong>.
+              </div>
+            ) : (
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">Stock Quantity</label>
+                <input
+                  type="number"
+                  min={0}
+                  {...register('quantity', { valueAsNumber: true })}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
+                />
+                {errors.quantity && <p className="mt-1 text-xs text-rose-600">{errors.quantity.message}</p>}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="flex justify-end gap-3 border-t border-slate-200 pt-4">
           <button

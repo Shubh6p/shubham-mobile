@@ -280,7 +280,7 @@ export function saveProductWithStock(rawInput: SaveProductInput): SaveProductRes
     throw new Error('Selected category not found.');
   }
 
-  const isPhoneStyle = category.type === 'phone' || category.has_brands === 1;
+  const isPhoneStyle = category.type === 'phone';
   const colour = parsed.colour?.trim() || null;
   const ram = isPhoneStyle ? parsed.ram?.trim() || null : null;
   const storage = isPhoneStyle ? parsed.storage?.trim() || null : null;
@@ -356,11 +356,13 @@ export function saveProductWithStock(rawInput: SaveProductInput): SaveProductRes
           storage ?? ''
         ) as { id: number; quantity: number } | undefined;
     } else {
+      const effectiveBrandId = category.has_brands === 1 ? (parsed.brandId ?? null) : null;
       existingProduct = db
         .prepare(
           `
           SELECT id, quantity FROM products
           WHERE category_id = ?
+            AND COALESCE(brand_id, 0) = COALESCE(?, 0)
             AND LOWER(TRIM(name)) = LOWER(?)
             AND LOWER(TRIM(COALESCE(colour, ''))) = LOWER(?)
             AND track_mode = ?
@@ -368,7 +370,9 @@ export function saveProductWithStock(rawInput: SaveProductInput): SaveProductRes
           LIMIT 1
           `
         )
-        .get(category.id, parsed.name, colour ?? '', trackMode) as { id: number; quantity: number } | undefined;
+        .get(category.id, effectiveBrandId, parsed.name, colour ?? '', trackMode) as
+        | { id: number; quantity: number }
+        | undefined;
     }
 
     let productId: number;
@@ -459,51 +463,94 @@ export function updateProduct(rawInput: {
   pricePaise: number;
   taxPercent: number;
   lowStockLimit: number;
+  quantity?: number;
+  trackMode?: 'unit' | 'quantity';
 }): ProductRecord {
   const parsed = updateProductInputSchema.parse(rawInput);
   const db = getDb();
-  const existing = db.prepare('SELECT id FROM products WHERE id = ? AND is_active = 1').get(parsed.id);
+  const existing = db
+    .prepare('SELECT id, track_mode FROM products WHERE id = ? AND is_active = 1')
+    .get(parsed.id) as { id: number; track_mode: 'unit' | 'quantity' } | undefined;
   if (!existing) {
     throw new Error('Product not found.');
   }
 
-  db.prepare(
-    `
-    UPDATE products
-    SET name = ?, colour = ?, ram = ?, storage = ?, price = ?, tax_percent = ?, low_stock_limit = ?, updated_at = ?
-    WHERE id = ?
-    `
-  ).run(
-    parsed.name,
-    parsed.colour?.trim() || null,
-    parsed.ram?.trim() || null,
-    parsed.storage?.trim() || null,
-    parsed.pricePaise,
-    parsed.taxPercent,
-    parsed.lowStockLimit,
-    new Date().toISOString(),
-    parsed.id
-  );
+  const now = new Date().toISOString();
+  const switchingToUnit = existing.track_mode === 'quantity' && parsed.trackMode === 'unit';
+  const nextTrackMode = switchingToUnit ? 'unit' : existing.track_mode;
+  const nextQuantity = switchingToUnit
+    ? 0
+    : existing.track_mode === 'quantity' && parsed.quantity !== undefined
+      ? parsed.quantity
+      : undefined;
+
+  if (nextQuantity !== undefined) {
+    db.prepare(
+      `
+      UPDATE products
+      SET name = ?, colour = ?, ram = ?, storage = ?, price = ?, tax_percent = ?, low_stock_limit = ?, track_mode = ?, quantity = ?, updated_at = ?
+      WHERE id = ?
+      `
+    ).run(
+      parsed.name,
+      parsed.colour?.trim() || null,
+      parsed.ram?.trim() || null,
+      parsed.storage?.trim() || null,
+      parsed.pricePaise,
+      parsed.taxPercent,
+      parsed.lowStockLimit,
+      nextTrackMode,
+      nextQuantity,
+      now,
+      parsed.id
+    );
+  } else {
+    db.prepare(
+      `
+      UPDATE products
+      SET name = ?, colour = ?, ram = ?, storage = ?, price = ?, tax_percent = ?, low_stock_limit = ?, updated_at = ?
+      WHERE id = ?
+      `
+    ).run(
+      parsed.name,
+      parsed.colour?.trim() || null,
+      parsed.ram?.trim() || null,
+      parsed.storage?.trim() || null,
+      parsed.pricePaise,
+      parsed.taxPercent,
+      parsed.lowStockLimit,
+      now,
+      parsed.id
+    );
+  }
 
   return getProductById(parsed.id)!;
 }
 
-export function archiveProduct(productId: number): void {
+export function archiveProduct(productId: number, force = false): void {
   const db = getDb();
   const product = getProductById(productId);
   if (!product) {
     throw new Error('Product not found.');
   }
-  if (product.stock_count > 0) {
+  if (!force && product.stock_count > 0) {
     throw new Error(
       `Cannot remove "${product.name}" while ${product.stock_count} unit(s) are still in stock.`
     );
   }
 
-  db.prepare('UPDATE products SET is_active = 0, updated_at = ? WHERE id = ?').run(
-    new Date().toISOString(),
-    productId
-  );
+  const now = new Date().toISOString();
+  const tx = db.transaction(() => {
+    if (force && product.stock_count > 0) {
+      if (product.track_mode === 'unit') {
+        db.prepare("DELETE FROM stock_items WHERE product_id = ? AND status = 'in_stock'").run(productId);
+      } else {
+        db.prepare('UPDATE products SET quantity = 0, updated_at = ? WHERE id = ?').run(now, productId);
+      }
+    }
+    db.prepare('UPDATE products SET is_active = 0, updated_at = ? WHERE id = ?').run(now, productId);
+  });
+  tx();
 }
 
 export function restoreProduct(productId: number): ProductRecord {

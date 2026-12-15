@@ -197,6 +197,17 @@ export interface CustomerWithStats extends CustomerItem {
   last_purchase_date: string | null;
 }
 
+export interface CustomersQueryResult {
+  rows: CustomerWithStats[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  totalCustomersAll: number;
+  repeatBuyerCount: number;
+  topCustomers: CustomerWithStats[];
+}
+
 export interface InvoiceShopSnapshot {
   shop_name: string;
   shop_address: string;
@@ -333,8 +344,10 @@ export interface ShopApi {
       pricePaise: number;
       taxPercent: number;
       lowStockLimit: number;
+      quantity?: number;
+      trackMode?: 'unit' | 'quantity';
     }) => Promise<ProductItem>;
-    archive: (productId: number) => Promise<void>;
+    archive: (productId: number, force?: boolean) => Promise<void>;
     restore: (productId: number) => Promise<ProductItem>;
   };
   stock: {
@@ -350,6 +363,11 @@ export interface ShopApi {
   };
   customers: {
     listWithStats: (query?: string) => Promise<CustomerWithStats[]>;
+    listPaginated: (params?: {
+      query?: string;
+      page?: number;
+      pageSize?: number;
+    }) => Promise<CustomersQueryResult>;
     findByPhone: (phone: string) => Promise<CustomerItem | null>;
     upsert: (input: {
       name: string;

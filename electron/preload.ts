@@ -34,7 +34,7 @@ const api = {
     search: (query: string) => ipcRenderer.invoke('products:search', query),
     save: (input: unknown) => ipcRenderer.invoke('products:save', input),
     update: (input: unknown) => ipcRenderer.invoke('products:update', input),
-    archive: (productId: number) => ipcRenderer.invoke('products:archive', productId),
+    archive: (productId: number, force?: boolean) => ipcRenderer.invoke('products:archive', productId, force),
     restore: (productId: number) => ipcRenderer.invoke('products:restore', productId)
   },
   stock: {
@@ -47,6 +47,8 @@ const api = {
   },
   customers: {
     listWithStats: (query?: string) => ipcRenderer.invoke('customers:listWithStats', query),
+    listPaginated: (params?: { query?: string; page?: number; pageSize?: number }) =>
+      ipcRenderer.invoke('customers:listPaginated', params),
     findByPhone: (phone: string) => ipcRenderer.invoke('customers:findByPhone', phone),
     upsert: (input: unknown) => ipcRenderer.invoke('customers:upsert', input),
     delete: (customerId: number) => ipcRenderer.invoke('customers:delete', customerId)
